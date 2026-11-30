@@ -2221,7 +2221,19 @@ class HATraceViewer extends HTMLElement {
     return (T[lang] || T['en'])[key] || T['en'][key] || key;
   }
 
-  setConfig(config) { this.config = { title: 'Trace Viewer', ...config }; if (this._hass) this.render(); }
+  setConfig(config) {
+    const first = !this._configured;
+    const oldAutomation = this.config.automation;
+    this.config = { title: 'Trace Viewer', ...config };
+    this._configured = true;
+    if (first && ['automations', 'all-traces'].includes(config.default_tab)) this.viewMode = config.default_tab;
+    if (!first && oldAutomation !== this.config.automation) {
+      this._traceLoadToken = null; this._detailLoadToken = null;
+      this.selectedAutomation = null; this.selectedTrace = null; this.traceDetail = null; this.traces = [];
+      this.selectedTraceIds.clear(); this.selectedAutoIds.clear(); this._invalidateComparison();
+    }
+    if (this._hass) { this.applyFiltersAndSort(); this.render(); }
+  }
 
   set hass(hass) {
     const previousLanguage = this._lang;
@@ -2446,7 +2458,8 @@ class HATraceViewer extends HTMLElement {
     let f = [...this._rawAutomations].filter(a => {
       const ms = a.name.toLowerCase().includes(this.searchQuery.toLowerCase());
       const fs = this.filterStatus === 'all' || a.status === this.filterStatus;
-      return ms && fs;
+      const configured = this.config.automation;
+      return ms && fs && (!configured || a.entity === configured);
     });
     f.sort((a, b) => {
       if (this.sortBy === 'name') return this._nameCompare(a.name, b.name);
@@ -2459,6 +2472,7 @@ class HATraceViewer extends HTMLElement {
 
   _filteredFlat() {
     let t = this._filterByTime([...this._allFlatTraces]);
+    if (this.config.automation) t = t.filter(x => x.automationEntity === this.config.automation);
     t = t.filter(x => this._matchesTraceResult(x));
     if (this.searchQuery) {
       const q = this.searchQuery.toLowerCase();
@@ -2526,7 +2540,7 @@ class HATraceViewer extends HTMLElement {
     return formatted || (this._lang === 'pl' ? 'Brak daty' : 'Date unavailable');
   }
 
-  _fmtTimeShort(d) { return this._fmtTime(d); }
+  _fmtTimeShort(d) { return d == null ? this._fmtTime(d) : (this._formatUi.clock(typeof d === 'string' ? d : +d, true) || this._fmtTime(d)); }
 
   // ============================================================
 
@@ -2913,7 +2927,8 @@ class HATraceViewer extends HTMLElement {
       }
       return rows;
     }
-    const available = this.viewMode === 'all-traces' ? this._filteredFlat() : this.traces;
+    const available = (this.viewMode === 'all-traces' ? this._filteredFlat() : this.traces)
+      .filter(row => !this.config.automation || row.automationEntity === this.config.automation && !!this._hass?.states?.[this.config.automation]);
     return scope === 'selected' ? available.filter(t => this.selectedTraceIds.has(t.id)) : available;
   }
 
@@ -3158,6 +3173,7 @@ class HATraceViewer extends HTMLElement {
   // ============================================================
 
   _renderAutoList() {
+    if (this.config.automation && !this._rawAutomations.some(a => a.entity === this.config.automation)) return `<div role="status">${this._lang === 'pl' ? 'Skonfigurowana automatyzacja jest niedostępna' : 'Configured automation is unavailable'}: ${_esc(this.config.automation)}</div>`;
     if (!this.automations.length) return `<div class="empty"><div class="empty-ico">\u26A0</div><div>${this._t('noAutomations')}</div></div>`;
 
     const ps = this.autoPageSize;
@@ -3421,14 +3437,14 @@ class HATraceViewer extends HTMLElement {
     return `<div class="comparison-lanes" aria-label="${pl ? 'Dwa tory czasu wykonania' : 'Two execution timelines'}">${[0, 1].map(side => `
       <section data-comparison-lane="${side}" class="comparison-lane" style="grid-row:span ${pageRows.length + 4}"><h4>${this._comparisonText(side === 0 ? 'baseline' : 'current')}</h4>
       <time>${_esc(this._fmtTime(view.runs[side].timestamp))}</time>
-      ${rows.length ? `<p class="comparison-axis"><span>0 ms</span><span>${_esc(this._formatUi.number(max))} ms</span></p>` : `<p>${this._comparisonText('no_data')}</p>`}
+      ${rows.length ? `<div class="comparison-axis"><span>0 ms</span><span>${_esc(this._formatUi.number(max))} ms</span><div class="comparison-instant" aria-hidden="true">${pageRows.map(row => row.nodes[side] ? `<span class="comparison-dot" style="left:${max > 0 ? row.nodes[side].offset_ms / max * 100 : 0}%"></span>` : '').join('')}</div></div>` : `<p>${this._comparisonText('no_data')}</p>`}
       <p role="status">${!view.data[side] ? this._comparisonText(view.capabilities?.[side] || 'unavailable') : !view.data[side].nodes.length ? this._comparisonText('no_data') : `${view.data[side].nodes.length} ${pl ? 'zapisanych punktów' : 'recorded points'}`}</p>
       ${pageRows.map(row => {
         const node = row.nodes[side], isFirst = row.path === first?.path && row.ordinal === first?.ordinal;
         const instant = node ? this._fmtTime(new Date(+view.runs[side].timestamp + node.offset_ms)) : '';
         return `<div class="comparison-lane-point ${node ? '' : 'comparison-gap'}" data-path="${_esc(row.path)}" data-ordinal="${row.ordinal}" ${node ? `data-offset-ms="${node.offset_ms}"` : ''} ${isFirst ? 'data-comparison-first="true"' : ''}>
           <span>${_esc(row.path)} #${row.ordinal + 1}</span>
-          ${node ? `<span class="comparison-instant" title="${_esc(instant)}"><span class="comparison-dot" style="left:${max > 0 ? node.offset_ms / max * 100 : 0}%" aria-hidden="true"></span></span><span>${_esc(this._formatUi.number(node.offset_ms))} ms · ${_esc(this._comparisonPointStatus(node.status))}</span><time class="comparison-point-date">${_esc(instant)}</time>`
+          ${node ? `<span title="${_esc(instant)}">${_esc(this._formatUi.number(node.offset_ms))} ms · ${_esc(this._comparisonPointStatus(node.status))}</span>`
             : `<span class="comparison-missing">— ${pl ? 'Brak zapisu' : 'Not recorded'}</span>`}
         </div>`;
       }).join('')}</section>`).join('')}</div>`;
@@ -3458,7 +3474,6 @@ class HATraceViewer extends HTMLElement {
     const shown = points.slice(this._comparisonPage * 50, (this._comparisonPage + 1) * 50);
     const records = view.runs.map((run, index) => `<div class="comparison-record"><strong>${this._comparisonText(index === 0 ? 'baseline' : 'current')}</strong>
       <span>${_esc(run.item_id)} / ${_esc(run.id)}</span><time>${_esc(this._fmtTime(run.timestamp))}</time></div>`).join('');
-    const timing = result?.data?.run;
     return `<section id="traceComparison" class="trace-comparison" role="region" aria-labelledby="comparisonHeading">
       <div class="comparison-actions"><h3 id="comparisonHeading" tabindex="-1">${this._comparisonText(result?.status || 'loading')}</h3>
         ${this._comparisonExportable() ? `<button type="button" id="exportComparison" class="comparison-button">${this._lang === 'pl' ? 'Eksportuj porównanie' : 'Export comparison'}</button>` : ''}
@@ -3472,11 +3487,11 @@ class HATraceViewer extends HTMLElement {
         ${pages > 1 ? `<nav class="comparison-actions" aria-label="${this._lang === 'pl' ? 'Strony punktów porównania' : 'Comparison point pages'}"><button type="button" id="comparisonPrevious" class="comparison-button" ${this._comparisonPage === 0 ? 'disabled' : ''}>${this._comparisonText('previous')}</button><button type="button" id="comparisonNext" class="comparison-button" ${this._comparisonPage === pages - 1 ? 'disabled' : ''}>${this._comparisonText('next')}</button></nav>` : ''}
 ` : ''}
       ${this._renderComparisonLanes(view, first)}
-      ${timing ? `<p>${this._comparisonText('run')}: ${timing.delta_ms === null ? this._comparisonText('unknown') : `${this._comparisonText(timing.classification)} (${_esc(timing.delta_ms)} ms)`}</p>` : ''}
+
       ${result?.data ? `<div class="comparison-actions">${first ? `<button type="button" id="jumpComparisonDifference" class="comparison-button">${this._comparisonText('jump')}</button>` : `<p>${this._comparisonText('no_difference')}</p>`}</div>
-        <ul class="comparison-points">${shown.map(point => `<li ${point.path === first?.path && point.ordinal === first?.ordinal ? 'id="comparisonFirstDifference" tabindex="-1" class="comparison-first"' : ''}>
+        <ul class="comparison-points">${shown.filter(point => point.category !== 'unchanged').map(point => `<li ${point.path === first?.path && point.ordinal === first?.ordinal ? 'id="comparisonFirstDifference" tabindex="-1" class="comparison-first"' : ''}>
           ${point.path === first?.path && point.ordinal === first?.ordinal ? `<strong>${this._comparisonText('first')}: </strong>` : ''}<span>${_esc(point.path)} #${point.ordinal + 1}</span>
-          <span>${this._comparisonText(point.category)}</span><span>${_esc(point.offset)} ms${Object.hasOwn(point, 'delta_ms') ? ` (Δ ${_esc(point.delta_ms)} ms)` : ''}</span></li>`).join('')}</ul>` : ''}
+          <span>${this._comparisonText(point.category)}</span><span>${_esc(point.offset)} ms${Object.hasOwn(point, 'delta_ms') ? ` (Δ ${_esc(point.delta_ms)} ms)` : ''}</span></li>`).join('')}</ul>${shown.some(point => point.category === 'unchanged') ? `<details><summary>${this._lang === 'pl' ? 'Punkty bez zmian' : 'Unchanged points'} (${shown.filter(point => point.category === 'unchanged').length})</summary><ul class="comparison-points">${shown.filter(point => point.category === 'unchanged').map(point => `<li>${_esc(point.path)} #${point.ordinal + 1} · ${_esc(point.offset)} ms</li>`).join('')}</ul></details>` : ''}` : ''}
     </section>`;
   }
 
@@ -3520,6 +3535,7 @@ class HATraceViewer extends HTMLElement {
     if (this.viewMode === 'automations' && !this.selectedAutomation)
       return `<div class="empty"><div class="empty-ico">\u261A</div><div>${this._t('clickAutomationToView')}</div></div>`;
 
+    if (this.config.automation && !this._rawAutomations.some(a => a.entity === this.config.automation)) return `<div role="status">${this._lang === 'pl' ? 'Skonfigurowana automatyzacja jest niedostępna' : 'Configured automation is unavailable'}: ${_esc(this.config.automation)}</div>`;
     const list = this.viewMode === 'all-traces' ? this._filteredFlat() : this.traces;
     if (!list.length) return `<div class="empty"><div class="empty-ico">\u26A0</div><div>${this._t('noTraces')}</div></div>`;
 
@@ -4037,12 +4053,15 @@ ${createUiV3({ language: this._lang }).css}
 .comparison-points li { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px; overflow-wrap: anywhere; }
 .comparison-first { border: 2px solid var(--bento-primary); border-radius: 8px; background: var(--bento-primary-light); }
 @container (max-width: 500px) { .comparison-records { grid-template-columns: minmax(0, 1fr); } .comparison-points li { flex-direction: column; } }
+@container (max-width: 500px) { .comparison-lanes { grid-template-columns:minmax(0,1fr) !important; } .comparison-lane { grid-row:auto !important; } }
 .comparison-lanes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0; }
 .comparison-lane { min-width:0; display:grid; grid-template-rows:subgrid; grid-row:span 4; align-content:start; }
 .comparison-lane h4 { margin:0; }
 .comparison-lane time { overflow-wrap:anywhere; }
-.comparison-axis { display:flex; justify-content:space-between; gap:4px; font-size:12px; }
+.comparison-axis { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; font-size:12px; }
+.comparison-axis .comparison-instant { flex-basis:100%; }
 .comparison-lane-point { min-width:0; overflow-wrap:anywhere; border:1px solid var(--bento-border); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:6px; min-height:120px; }
+.comparison-lane-point > span:first-child { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .comparison-lane-point[data-comparison-first="true"], .comparison-conclusion { border:2px solid var(--bento-primary); border-radius:8px; background:var(--bento-primary-light); padding:10px; }
 .comparison-instant { position:relative; display:block; margin:6px 5px; height:2px; background:var(--bento-border); }
 .comparison-dot { position:absolute; width:10px; height:10px; top:50%; transform:translate(-50%,-50%); border-radius:50%; background:var(--bento-primary); }
@@ -4697,6 +4716,7 @@ class HaTraceViewerEditor extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     this._updateTitleLabel();
+    this._syncOptions();
   }
   _titleLabel() {
     const language = typeof this._config?.language === 'string' ? this._config.language : this._hass?.language || navigator.language || 'en';
@@ -4705,6 +4725,18 @@ class HaTraceViewerEditor extends HTMLElement {
   _updateTitleLabel() {
     const label = this.shadowRoot.querySelector('label[for="cf_title"]');
     if (label) label.textContent = this._titleLabel();
+  }
+  _syncOptions() {
+    const tab = this.shadowRoot.querySelector('#cf_default_tab');
+    const auto = this.shadowRoot.querySelector('#cf_automation');
+    if (!tab || !auto) return;
+    tab.value = this._config.default_tab || '';
+    const selected = this._config.automation || '';
+    const values = Object.entries(this._hass?.states || {}).filter(([id]) => id.startsWith('automation.'));
+    if (selected && !values.some(([id]) => id === selected)) values.push([selected, {attributes:{friendly_name:selected}}]);
+    const options = `<option value="">${this._hass?.language?.startsWith('pl') ? 'Wszystkie' : 'All'}</option>` + values.map(([id, state]) => `<option value="${_esc(id)}">${_esc(state.attributes?.friendly_name || id)}</option>`).join('');
+    if (auto.innerHTML !== options) auto.innerHTML = options;
+    auto.value = selected;
   }
   _dispatch() {
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._config }, bubbles: true, composed: true }));
@@ -4716,6 +4748,7 @@ class HaTraceViewerEditor extends HTMLElement {
       // Reuse the Config Auditor editor fix: equal HA echoes must not reset selection.
       if (title.value !== value) title.value = value;
       this._updateTitleLabel();
+      this._syncOptions();
       return;
     }
     this.shadowRoot.innerHTML = `
@@ -4732,7 +4765,14 @@ class HaTraceViewerEditor extends HTMLElement {
               <input type="text" id="cf_title" value="${_esc(value)}"
                 style="width:100%;padding:8px 12px;border:1px solid var(--divider-color,#e2e8f0);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1e293b);font-size:14px;box-sizing:border-box;">
             </div>
+      <label for="cf_default_tab">Default view</label>
+      <select id="cf_default_tab"><option value="">Saved preference</option><option value="automations">Automations</option><option value="all-traces">All traces</option></select>
+      <label for="cf_automation">Automation</label><select id="cf_automation"></select>
     `;
+        this._syncOptions();
+        for (const [id, key] of [['cf_default_tab','default_tab'], ['cf_automation','automation']]) this.shadowRoot.getElementById(id).addEventListener('change', e => {
+          this._config = { ...this._config }; if (e.target.value) this._config[key] = e.target.value; else delete this._config[key]; this._dispatch();
+        });
         const f_title = this.shadowRoot.querySelector('#cf_title');
         if (f_title) f_title.addEventListener('input', (e) => {
           this._config = { ...this._config, title: e.target.value };
