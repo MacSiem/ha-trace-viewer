@@ -2252,16 +2252,20 @@ class HATraceViewer extends HTMLElement {
 
     if (hass?.language) this._lang = hass.language.startsWith('pl') ? 'pl' : 'en';
     const firstLoad = !this._hass;
-    const roleChanged = !firstLoad && (this._hass?.user?.id !== hass?.user?.id || !!this._hass?.user?.is_admin !== !!hass?.user?.is_admin);
+    const roleChanged = !firstLoad && ((this._sessionUserId ?? this._hass?.user?.id) !== hass?.user?.id || (this._sessionIsAdmin ?? !!this._hass?.user?.is_admin) !== !!hass?.user?.is_admin);
     const sourceChanged = !firstLoad && (this._hass?.connection !== hass?.connection
       || this._comparisonConnectionState !== hass?.connection?.connected);
     if (firstLoad || roleChanged || sourceChanged) {
       this._invalidateComparison(true);
-      this._accessEpoch++; this._traceLoadToken = null; this._detailLoadToken = null;
+      this._accessEpoch++; this._traceLoadToken = null; this._detailLoadToken = null; this._liveDirty = false;
       this._loadingSelected = false; this._traceListError = null; this.traceDetail = null;
       this.selectedAutomation = null; this.selectedTrace = null;
       this.selectedTraceIds.clear(); this.selectedAutoIds.clear();
     }
+    const triggerSnapshot = new Map(Object.entries(hass?.states || {}).filter(([id]) => id.startsWith('automation.')).map(([id, state]) => [id, {last:state.attributes?.last_triggered ?? null, current:state.attributes?.current}]));
+    const triggerChanged = !firstLoad && !roleChanged && !sourceChanged && [...triggerSnapshot].some(([id, value]) => { const before = this._triggerSnapshot?.get(id); return before && ((value.last != null && value.last !== before.last) || (value.last != null && value.last === before.last && Number.isFinite(before.current) && Number.isFinite(value.current) && value.current < before.current)); });
+    this._triggerSnapshot = triggerSnapshot;
+    this._sessionUserId = hass?.user?.id; this._sessionIsAdmin = !!hass?.user?.is_admin;
     this._hass = hass;
     this._displayFormatKey = this._formatUi.key;
     this._comparisonConnectionState = hass?.connection?.connected;
@@ -2281,6 +2285,7 @@ class HATraceViewer extends HTMLElement {
       }
       this.render();
     }
+    if (triggerChanged && hass.user?.is_admin) this._queueLiveRefresh();
   }
 
   // ============================================================
@@ -2328,6 +2333,13 @@ class HATraceViewer extends HTMLElement {
     }
 
     this._loadingTraces = false;
+    this._applyGlobalTraceList(liveTraces);
+    this.render();
+    this._startTimer();
+    this._flushLiveRefresh();
+  }
+
+  _applyGlobalTraceList(liveTraces) {
     // Merge live traces with stored (persisted) traces
     this._allTraces = this._mergeAndStoreTraces(liveTraces);
 
@@ -2373,8 +2385,103 @@ class HATraceViewer extends HTMLElement {
       else this.traces = [];
     }
     this.applyFiltersAndSort();
-    this.render();
-    this._startTimer();
+  }
+
+  // Core exposes trace/list as an admin-only pull API. last_triggered changes
+  // after an action starts; coalesce HA state updates without periodic polling.
+  _queueLiveRefresh() {
+    this._liveDirty = true;
+    if (!this._liveScheduled) {
+      this._liveScheduled = true;
+      queueMicrotask(() => { this._liveScheduled = false; this._flushLiveRefresh(); });
+    }
+  }
+
+  async _flushLiveRefresh() {
+    if (!this._liveDirty || this._livePending || this._loadingTraces || this._loadingSelected || !this.isConnected || !this._hass?.user?.is_admin) return;
+    this._liveDirty = false;
+    const epoch = this._accessEpoch, requestToken = this._listRequestToken;
+    const connection = this._hass.connection, userId = this._hass.user.id;
+    const pending = {}; this._livePending = pending;
+    try {
+      const rows = await this._hass.callWS({type:'trace/list', domain:'automation'});
+      if (!this._isAdminSession(epoch) || !this.isConnected || this._hass.connection !== connection || this._hass.user.id !== userId) return;
+      if (requestToken !== this._listRequestToken) { this._liveDirty = true; return; }
+      if (!Array.isArray(rows)) return;
+      this._applyGlobalTraceList(rows);
+      this._patchLiveLists();
+      this._syncExportContext();
+    } catch (error) {
+      // A transient failure leaves the existing view and retained history intact.
+      console.warn('[Trace Viewer] Live refresh failed:', error);
+    } finally {
+      if (this._livePending === pending) this._livePending = null;
+      if (this._liveDirty) this._flushLiveRefresh();
+    }
+  }
+
+  _patchLiveLists() {
+    const root = this.shadowRoot;
+    const active = root.activeElement;
+    const scrolls = [...root.querySelectorAll('.list,.pan-right')].map(el => ({el, top:el.scrollTop, left:el.scrollLeft, anchor:[...el.querySelectorAll('.tr-item,.auto-item')].find(row => row.getBoundingClientRect().bottom > el.getBoundingClientRect().top)}));
+    for (const saved of scrolls) saved.anchorTop = saved.anchor?.getBoundingClientRect().top;
+    const make = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
+    const identity = node => {
+      if (node.nodeType !== 1) return null;
+      for (const attr of ['data-auto','data-trace','data-group']) if (node.hasAttribute(attr)) return `${node.tagName}:${attr}:${node.getAttribute(attr)}`;
+      if (node.classList.contains('tgroup')) return 'group:' + (node.querySelector('[data-group]')?.getAttribute('data-group') || '');
+      return null;
+    };
+    const reconcile = (oldParent, newParent) => {
+      let cursor = oldParent.firstChild;
+      for (const desired of [...newParent.childNodes]) {
+        const key = identity(desired);
+        let current = key ? [...oldParent.childNodes].find(n => identity(n) === key) : cursor;
+        if (current && !key && (identity(current) || current.nodeType !== desired.nodeType || current.nodeName !== desired.nodeName)) current = null;
+        if (!current) {
+          current = desired.cloneNode(true); oldParent.insertBefore(current, cursor); this._bindLiveAdded(current);
+        } else {
+          if (current !== cursor) oldParent.insertBefore(current, cursor);
+          if (current.nodeType === 3) { if (current.nodeValue !== desired.nodeValue) current.nodeValue = desired.nodeValue; }
+          else if (current.nodeType === 1) {
+            const collapsed = current.classList.contains('tgroup') && current.classList.contains('collapsed');
+            for (const a of [...current.attributes]) if (!desired.hasAttribute(a.name)) current.removeAttribute(a.name);
+            for (const a of [...desired.attributes]) if (current.getAttribute(a.name) !== a.value) current.setAttribute(a.name, a.value);
+            if (collapsed) { current.classList.add('collapsed'); current.querySelector('[data-group]')?.setAttribute('aria-expanded','false'); }
+            reconcile(current, desired);
+            if (collapsed) current.querySelector('[data-group]')?.setAttribute('aria-expanded','false');
+          }
+        }
+        cursor = current.nextSibling;
+      }
+      while (cursor) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
+    };
+    for (const [selector, html] of [['[data-live-auto]', this._renderAutoList()], ['[data-live-traces]', this._renderTracesList()]]) {
+      const target = root.querySelector(selector); if (target) reconcile(target, make(html));
+    }
+    if (active?.isConnected && root.activeElement !== active) active.focus({preventScroll:true});
+    for (const saved of scrolls) if (saved.el.isConnected) { saved.el.scrollTop = saved.top + (saved.anchor?.isConnected ? saved.anchor.getBoundingClientRect().top - saved.anchorTop : 0); saved.el.scrollLeft = saved.left; }
+    const heading = root.querySelector('.pan-left .pan-title');
+    if (heading) heading.textContent = `${this._t('automations')} (${this.automations.length})`;
+    const badge = root.querySelector('#traceStorageInfo');
+    if (badge) badge.textContent = `💾 ${this._lang === 'pl' ? 'Zapisane: ' + this._getStoredTraceCount() : this._getStoredTraceCount() + ' saved'}`;
+  }
+
+  _bindLiveAdded(root) {
+    if (root.nodeType !== 1) return;
+    const all = selector => [...(root.matches(selector) ? [root] : []), ...root.querySelectorAll(selector)];
+    all('[data-compare-run]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); const run = [...this.traces, ...this._allFlatTraces].find(r => this._comparisonIdentity(r) === button.dataset.compareRun); if (run) this._toggleComparisonRun(run); }));
+    all('.family-check').forEach(el => el.addEventListener('click', e => e.stopPropagation()));
+    all('[data-autocheck]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); const id = el.dataset.autocheck; this.selectedAutoIds.has(id) ? this.selectedAutoIds.delete(id) : this.selectedAutoIds.add(id); this.render(); }));
+    all('[data-tcheck]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); const id = el.dataset.tcheck; this.selectedTraceIds.has(id) ? this.selectedTraceIds.delete(id) : this.selectedTraceIds.add(id); this.render(); }));
+    all('.auto-item[data-auto]').forEach(el => el.addEventListener('click', () => { el.querySelector('.family-row-action')?.focus({preventScroll:true}); if (this.selectMode) { const id = el.dataset.auto; this.selectedAutoIds.has(id) ? this.selectedAutoIds.delete(id) : this.selectedAutoIds.add(id); this.render(); } else this.onAutoClick(el.dataset.auto); }));
+    all('.tr-item[data-trace]').forEach(el => el.addEventListener('click', () => { el.querySelector('.family-row-action')?.focus({preventScroll:true}); this.onTraceClick(el.dataset.trace); }));
+    all('.tgroup-h').forEach(el => el.addEventListener('click', () => { const collapsed = el.parentElement.classList.toggle('collapsed'); el.setAttribute('aria-expanded', String(!collapsed)); }));
+    all('[data-pdir]').forEach(el => el.addEventListener('click', () => { this.tracePage += Number(el.dataset.pdir); this.render(); }));
+    all('[data-apdir]').forEach(el => el.addEventListener('click', () => { this.autoPage += Number(el.dataset.apdir); this.render(); }));
+    all('#pagSize').forEach(el => el.addEventListener('change', e => { this.tracePageSize = Number(e.target.value); this.tracePage = 0; this._savePageSize(this.tracePageSize); this.render(); }));
+    all('#autoPagSize').forEach(el => el.addEventListener('change', e => { this.autoPageSize = Number(e.target.value); this.autoPage = 0; this._saveSetting('autoPageSize',this.autoPageSize); this.render(); }));
+    for (const row of all('.family-row-action,.tgroup-h')) row.addEventListener('keydown', event => { if (event.target !== row || !['Enter',' '].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return; event.preventDefault(); if (!event.repeat) row.click(); });
   }
 
   _traceStatus(t) {
@@ -2592,7 +2699,7 @@ class HATraceViewer extends HTMLElement {
     const auto = this._rawAutomations.find(a => a.entity === entity);
     const aid = auto?.automationId;
     const aidKey = this._traceKey(aid);
-    if (!aidKey) { this._loadingSelected = false; this.render(); return; }
+    if (!aidKey) { this._loadingSelected = false; this.render(); this._flushLiveRefresh(); return; }
 
     if (this._traceMap[aidKey]) {
       this._applyTraceBucket(this._traceMap[aidKey], auto, entity, aid);
@@ -2616,7 +2723,7 @@ class HATraceViewer extends HTMLElement {
       if (!this._isAdminSession(access) || this._traceLoadToken !== loadToken || this._listRequestToken !== loadToken || this.selectedAutomation !== entity) return;
       this._traceListError = this._lang === 'pl' ? 'Nie można wczytać śladów tej automatyzacji.' : 'Could not load automation traces.';
     }
-    this._loadingSelected = false; this.render();
+    this._loadingSelected = false; this.render(); this._flushLiveRefresh();
   }
 
   async onTraceClick(traceId) {
@@ -3473,7 +3580,7 @@ class HATraceViewer extends HTMLElement {
     this._comparisonPage = Math.min(this._comparisonPage || 0, pages - 1);
     const shown = points.slice(this._comparisonPage * 50, (this._comparisonPage + 1) * 50);
     const records = view.runs.map((run, index) => `<div class="comparison-record"><strong>${this._comparisonText(index === 0 ? 'baseline' : 'current')}</strong>
-      <span>${_esc(run.item_id)} / ${_esc(run.id)}</span><time>${_esc(this._fmtTime(run.timestamp))}</time></div>`).join('');
+      <span>${_esc(run.item_id)} / ${_esc(run.id)}</span></div>`).join('');
     return `<section id="traceComparison" class="trace-comparison" role="region" aria-labelledby="comparisonHeading">
       <div class="comparison-actions"><h3 id="comparisonHeading" tabindex="-1">${this._comparisonText(result?.status || 'loading')}</h3>
         ${this._comparisonExportable() ? `<button type="button" id="exportComparison" class="comparison-button">${this._lang === 'pl' ? 'Eksportuj porównanie' : 'Export comparison'}</button>` : ''}
@@ -3531,6 +3638,17 @@ class HATraceViewer extends HTMLElement {
     this.shadowRoot.getElementById(targets[key])?.focus({preventScroll:true});
   }
 
+  _renderTraceDays(traces) {
+    let last = null;
+    return traces.map(trace => {
+      const stamp = trace.timestamp == null ? NaN : +trace.timestamp;
+      const key = Number.isFinite(stamp) ? new Intl.DateTimeFormat('en-CA', {timeZone:this._formatUi.timeZone, year:'numeric', month:'2-digit', day:'2-digit'}).format(stamp) : 'unknown';
+      const heading = key !== last ? `<div class="trace-day" data-trace-day="${_esc(key)}">${_esc(Number.isFinite(stamp) ? this._formatUi.date(stamp) : (this._lang === 'pl' ? 'Brak daty' : 'Date unavailable'))}</div>` : '';
+      last = key;
+      return heading + this._renderTraceItem(trace);
+    }).join('');
+  }
+
   _renderTracesList() {
     if (this.viewMode === 'automations' && !this.selectedAutomation)
       return `<div class="empty"><div class="empty-ico">\u261A</div><div>${this._t('clickAutomationToView')}</div></div>`;
@@ -3555,7 +3673,7 @@ class HATraceViewer extends HTMLElement {
             <span class="tg-tog">\u25BC</span><span class="tg-name">${_esc(this.groupBy === 'result' ? this._traceStatusLabel(g.name) : this._sanitize(g.name))}</span>
             <span class="tg-cnt">${g.count}</span>
           </button>
-          <div class="tgroup-items">${g.traces.map(t => this._renderTraceItem(t)).join('')}</div>
+          <div class="tgroup-items">${this._renderTraceDays(g.traces)}</div>
         </div>
       `).join('')}</div>`;
     }
@@ -3564,7 +3682,7 @@ class HATraceViewer extends HTMLElement {
     if (this.tracePage >= totalPages) this.tracePage = Math.max(0, totalPages - 1);
     const pageList = list.slice(this.tracePage * ps, (this.tracePage + 1) * ps);
     const pag = totalPages > 1 ? `<div class="pag"><button class="pag-btn" data-pdir="-1" ${this.tracePage===0?'disabled':''} aria-label="${this._t('previousPage')}">‹ Prev</button><span class="pag-info">Page ${this.tracePage+1}/${totalPages} (${list.length} traces)</span><button class="pag-btn" data-pdir="1" ${this.tracePage>=totalPages-1?'disabled':''} aria-label="${this._t('nextPage')}">Next ›</button><select class="pag-size" id="pagSize" aria-label="${this._lang==='pl'?'Ślady na stronie':'Traces per page'}"><option value="15" ${ps===15?'selected':''}>15/page</option><option value="30" ${ps===30?'selected':''}>30/page</option><option value="50" ${ps===50?'selected':''}>50/page</option><option value="100" ${ps===100?'selected':''}>100/page</option></select></div>` : '';
-    return statsHtml + pag + `<div class="list">${pageList.map(t => this._renderTraceItem(t)).join('')}</div>` + pag;
+    return statsHtml + pag + `<div class="list">${this._renderTraceDays(pageList)}</div>` + pag;
   }
 
   _renderTraceItem(t) {
@@ -3788,7 +3906,7 @@ class HATraceViewer extends HTMLElement {
                 <option value="stopped" ${this.filterStatus === 'stopped' ? 'selected' : ''}>${this._t('statusStopped')}</option>
               </select></div>
             </div>
-            ${this._renderAutoList()}
+            <div data-live-auto>${this._renderAutoList()}</div>
           </div>` : ''}
 
           <div class="pan-center ${this.viewMode === 'all-traces' ? 'expanded' : ''}">
@@ -3797,7 +3915,7 @@ class HATraceViewer extends HTMLElement {
               ${this.viewMode === 'all-traces' ? `<input type="text" class="sinput-sm" id="trSearch" aria-label="${this._t('searchTraces')}" placeholder="${this._t('searchTraces')}" value="${this._escHtml(this.searchQuery)}" />` : ''}
             </div>
             ${this._renderComparisonPicker()}
-            ${this._renderTracesList()}
+            <div data-live-traces>${this._renderTracesList()}</div>
           </div>
 
           <div class="pan-right">
@@ -3947,7 +4065,7 @@ class HATraceViewer extends HTMLElement {
     // Controls
     $('#viewSel')?.addEventListener('change', e => { this.viewMode = e.target.value; this.searchQuery = ''; this._detailLoadToken = null; this._traceLoadToken = null; this._loadingSelected = false; this._traceListError = null; this.selectedAutomation = null; this.selectedTrace = null; this.traceDetail = null; this.selectedTraceIds.clear(); this.selectMode = false;
     this.tracePage = 0; this.autoPage = 0;
-    this.tracePageSize = this._loadPageSize(); this.applyFiltersAndSort(); this._saveCurrentSettings(); this.render(); });
+    this.tracePageSize = this._loadPageSize(); this.applyFiltersAndSort(); this._saveCurrentSettings(); this.render(); this._flushLiveRefresh(); });
     $('#grpSel')?.addEventListener('change', e => { this.groupBy = e.target.value; this._saveCurrentSettings(); this.render(); });
     $('#timeSel')?.addEventListener('change', e => { this.timeRange = e.target.value; this.tracePage = 0; this._saveCurrentSettings(); this.selectedAutomation ? this._loadTraces(this.selectedAutomation) : this.render(); });
     $('#cfrom')?.addEventListener('change', e => { this.customTimeFrom = e.target.value; this.selectedAutomation ? this._loadTraces(this.selectedAutomation) : this.render(); });
@@ -4303,6 +4421,8 @@ ${createUiV3({ language: this._lang }).css}
 .csel:focus { border-color: var(--bento-primary); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
 
 /* List */
+[data-live-auto],[data-live-traces] { display:flex; flex-direction:column; min-height:0; min-width:0; flex:1; }
+.trace-day { font-size:12px; color:var(--bento-text-secondary); padding:8px 12px; font-weight:600; }
 .list { flex: 1; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--bento-border); border-radius: var(--radius-sm); margin: 0; }
 .empty {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
@@ -4338,7 +4458,7 @@ ${createUiV3({ language: this._lang }).css}
 .auto-item:hover { background: rgba(59, 130, 246, 0.04); }
 .auto-item.sel { background: rgba(59, 130, 246, 0.08); border-left: 3px solid var(--bento-primary); padding-left: 13px; }
 .auto-item.chk { background: rgba(59, 130, 246, 0.06); }
-.auto-name { font-weight: 500; font-size: 13px; color: var(--bento-text); margin-bottom: 2px; line-height: 1.4; }
+.auto-name { font-weight: 500; font-size: 14px; color: var(--bento-text); margin-bottom: 2px; line-height: 1.4; }
 .auto-meta { display: flex; gap: 8px; font-size: 12px; color: var(--bento-text-secondary); align-items: center; }
 .auto-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bento-text-secondary); display: inline-block; }
 .auto-dot.s-running { background: var(--bento-success); color: var(--bento-success); }
@@ -4346,7 +4466,7 @@ ${createUiV3({ language: this._lang }).css}
 .auto-dot.s-error { background: var(--bento-error); color: var(--bento-error); }
 .auto-count {
   background: var(--bento-border); padding: 2px 8px; border-radius: 10px; font-weight: 600;
-  font-size: 11px; color: var(--bento-text-secondary); margin-left: auto;
+  font-size: 12px; color: var(--bento-text-secondary); margin-left: auto;
 }
 
 /* Trace groups */
@@ -4362,7 +4482,7 @@ ${createUiV3({ language: this._lang }).css}
 .tgroup.collapsed .tgroup-items { display: none; }
 .tg-name { flex: 1; font-weight: 600; font-size: 13px; color: var(--bento-text); }
 .tg-cnt {
-  font-size: 11px; color: var(--bento-text-secondary); margin-left: auto; background: var(--bento-border);
+  font-size: 12px; color: var(--bento-text-secondary); margin-left: auto; background: var(--bento-border);
   padding: 2px 8px; border-radius: 10px;
 }
 
@@ -4384,8 +4504,8 @@ ${createUiV3({ language: this._lang }).css}
 .tr-info { flex: 1; min-width: 0; }
 .tr-auto { font-size: 12px; font-weight: 600; color: var(--bento-primary); margin-bottom: 2px; }
 .tr-time { font-size: 12px; font-weight: 500; color: var(--bento-text); }
-.tr-trig { font-size: 11px; color: var(--bento-text-secondary); margin-top: 2px; }
-.tr-dur { font-size: 11px; color: var(--bento-text-secondary); white-space: nowrap; font-weight: 600; }
+.tr-trig { font-size: 14px; color: var(--bento-text-secondary); margin-top: 2px; }
+.tr-dur { font-size: 12px; color: var(--bento-text-secondary); white-space: nowrap; font-weight: 600; }
 
 /* Detail panel */
 .det-head {
@@ -4450,17 +4570,17 @@ ${createUiV3({ language: this._lang }).css}
   font-weight: 600;
 }
 .tl-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.tl-cat { font-size: 10px; font-weight: 700; color: var(--bento-primary); text-transform: uppercase; letter-spacing: 0.04em; }
-.tl-desc { font-size: 13px; font-weight: 500; color: var(--bento-text); overflow-wrap: anywhere; }
-.tl-dur { font-size: 11px; color: var(--bento-text-secondary); white-space: nowrap; font-weight: 600; }
+.tl-cat { font-size: 12px; font-weight: 700; color: var(--bento-primary); text-transform: uppercase; letter-spacing: 0.04em; }
+.tl-desc { font-size: 14px; font-weight: 500; color: var(--bento-text); overflow-wrap: anywhere; }
+.tl-dur { font-size: 12px; color: var(--bento-text-secondary); white-space: nowrap; font-weight: 600; }
 .tl-err {
   margin-top: 8px; padding: 8px 12px; background: rgba(239, 68, 68, 0.08);
   border-radius: var(--radius-xs); font-size: 12px; color: #DC2626;
 }
 .tl-dets { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.tl-det { font-size: 11px; color: var(--bento-text-secondary); word-break: break-word; }
+.tl-det { font-size: 12px; color: var(--bento-text-secondary); word-break: break-word; }
 .tl-det b { color: var(--bento-text); font-weight: 600; }
-.tl-ts { font-size: 10px; color: var(--bento-text-secondary); margin-top: 4px; opacity: 0.6; }
+.tl-ts { font-size: 12px; color: var(--bento-text-secondary); margin-top: 4px; opacity: 0.6; }
 
 /* Related activity */
 .rel-list { display: flex; flex-direction: column; gap: 8px; }
@@ -4608,6 +4728,8 @@ ${_FAMILY_CONTROL_CSS}
 .family-check { width:44px;height:44px;flex:none;justify-content:center; }
 .family-check input { margin:0; }
 :host .dd-i[data-exp] { width:100%;text-align:left;font:inherit;border:0;border-radius:0;background:transparent;color:inherit; }
+:host .det-tabs { flex-wrap:nowrap !important; overflow-x:auto !important; }
+:host .det-tabs button { white-space:nowrap !important; flex:0 0 auto; }
 @container family-trace (width < 1200px) {
   .panels { flex-direction:column; }
   .pan-left,.pan-center,.pan-right { width:100% !important;max-height:none !important;min-width:0 !important;flex:auto; }
@@ -4680,7 +4802,7 @@ ${_FAMILY_CONTROL_CSS}
     if (!this._exportHandoff) { this._exportDialog?.destroy(); this._exportDialog = null; }
     this._invalidateComparison(true);
     if (!move) this._disconnectComparisonLifecycle();
-    this._accessEpoch++; this._traceLoadToken = null; this._detailLoadToken = null;
+    this._accessEpoch++; this._traceLoadToken = null; this._detailLoadToken = null; this._liveDirty = false;
     _disconnectFamilyNavigation(this);this._familyNavWidth=null;
     // Canceled requests cannot finish their loading state after reconnection.
     // Keep completed details, but clear a selection whose request was canceled.
