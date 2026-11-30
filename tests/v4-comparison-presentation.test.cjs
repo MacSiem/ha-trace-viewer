@@ -27,7 +27,7 @@ test('two elapsed lanes retain true zero, gaps and Analyzer first difference abo
  await compare(f);
  const root=f.card.shadowRoot,lanes=root.querySelectorAll('[data-comparison-lane]');
  assert.equal(lanes.length,2);
- assert.equal(lanes[0].querySelector('[data-path="stable/0"]').dataset.offsetMs,'0');
+ assert.equal(root.querySelector('[data-comparison-unchanged] [data-path="stable/0"]').dataset.offsetMs,'0');
  assert.equal(lanes[1].querySelector('[data-path="later/0"]').dataset.offsetMs,'240');
  assert.equal(lanes[1].querySelector('[data-path="removed/0"]').hasAttribute('data-offset-ms'),false);
  assert.match(lanes[1].querySelector('[data-path="removed/0"]').textContent,/Not recorded/);
@@ -137,7 +137,7 @@ for(const language of ['en','pl']) test(`${language} point status labels preserv
   raw.trace['changed/0'][0].changed_variables={synthetic:'PRIVATE_VALUE_NOT_FOR_COMPARISON'};
   raw.trace['skipped/0'][0].result=false;return raw;
  });f.card._lang=language;await compare(f);
- const lane=f.card.shadowRoot.querySelector('[data-comparison-lane="0"]');
+ const lane=f.card.shadowRoot.querySelector('[data-comparison-unchanged]');
  const labels=language==='pl'?['Zapisany punkt','Błąd punktu','Zmiana zmiennych','Pominięty']:['Recorded point','Point error','Variables changed','Skipped'];
  ['pass','error','changed','skipped'].forEach((key,i)=>assert.ok(lane.querySelector(`[data-path="${key}/0"]`).textContent.includes(labels[i])));
  assert.doesNotMatch(lane.textContent,/Unconfirmed|Niepotwierdzony|PRIVATE_VALUE_NOT_FOR_COMPARISON/);
@@ -149,7 +149,8 @@ test('repeated path ordinals remain separate aligned points on both lanes',async
   raw.trace['repeat/0'].push({path:'repeat/0',timestamp:stamp(req.run_id==='old'?100:240)});return raw;
  });await compare(f);
  const root=f.card.shadowRoot;
- assert.equal(root.querySelectorAll('[data-comparison-lane="0"] [data-path="repeat/0"]').length,2);
+ assert.equal(root.querySelectorAll('[data-path="repeat/0"][data-ordinal="0"]').length,2);
+ assert.equal(root.querySelectorAll('[data-comparison-lane="0"] [data-path="repeat/0"]').length,1);
  assert.equal(root.querySelector('[data-comparison-lane="1"] [data-ordinal="1"]').dataset.offsetMs,'240');
  assert.match(root.querySelector('[data-comparison-conclusion]').textContent,/repeat\/0 #2.*140/);
 });
@@ -259,3 +260,15 @@ test('connection disconnect then ready while detached cannot revive a completed 
  assert.equal(f.card._comparisonRuns.size,0);assert.equal(f.card._comparisonView,null);
  assert.equal(f.card._comparisonExportable(),false);
 });
+
+test('comparison has one conclusion and one closed disclosure for unchanged lane details',async t=>{
+ const f=fixture(t,undefined,req=>full(req.run_id,req.run_id==='old'?[['stable/0',0],['change/0',10]]:[['stable/0',0],['change/0',100]]));await compare(f);
+ const root=f.card.shadowRoot,comparison=root.querySelector('#traceComparison'),details=root.querySelector('[data-comparison-unchanged]');
+ assert.ok(details);assert.equal(details.open,false);assert.equal(root.querySelectorAll('[data-comparison-unchanged]').length,1);
+ assert.equal(root.querySelectorAll('[data-comparison-lane] [data-path="stable/0"]').length,0);
+ assert.equal(details.querySelectorAll('[data-path="stable/0"]').length,2);
+ assert.equal(root.querySelectorAll('.comparison-dot').length,4);
+ assert.equal((comparison.textContent.match(/First difference:/g)||[]).length,1);
+ assert.equal(root.querySelectorAll('[data-comparison-first="true"]').length,2);
+});
+test('equal comparison states no difference only once',async t=>{const f=fixture(t);await compare(f);assert.equal((f.card.shadowRoot.querySelector('#traceComparison').textContent.match(/No recorded presence or timing differences above the threshold\./g)||[]).length,1);});

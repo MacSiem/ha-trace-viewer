@@ -238,7 +238,7 @@ test('long comparisons page all recorded points and jump directly to the first d
       {timestamp:{start:stamp(0),finish:stamp(5000)}});
   });
   rows.forEach(r => select(viewer,r));await viewer._compareSelectedRuns();
-  const points=()=>viewer.shadowRoot.querySelectorAll('.comparison-points li');
+  const points=()=>viewer.shadowRoot.querySelectorAll('.comparison-points li, .comparison-unchanged-pair');
   assert.equal(points().length,50);assert.match(viewer.shadowRoot.querySelector('#comparisonPageStatus').textContent,/1.*3/);
   viewer.shadowRoot.querySelector('#comparisonNext').click();assert.equal(points().length,50);
   assert.equal(viewer.shadowRoot.activeElement.id,'comparisonNext');

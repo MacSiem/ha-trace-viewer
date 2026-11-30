@@ -2262,8 +2262,17 @@ class HATraceViewer extends HTMLElement {
       this.selectedAutomation = null; this.selectedTrace = null;
       this.selectedTraceIds.clear(); this.selectedAutoIds.clear();
     }
-    const triggerSnapshot = new Map(Object.entries(hass?.states || {}).filter(([id]) => id.startsWith('automation.')).map(([id, state]) => [id, {last:state.attributes?.last_triggered ?? null, current:state.attributes?.current}]));
-    const triggerChanged = !firstLoad && !roleChanged && !sourceChanged && [...triggerSnapshot].some(([id, value]) => { const before = this._triggerSnapshot?.get(id); return before && ((value.last != null && value.last !== before.last) || (value.last != null && value.last === before.last && Number.isFinite(before.current) && Number.isFinite(value.current) && value.current < before.current)); });
+    const triggerSnapshot = new Map();
+    let triggerChanged = false;
+    for (const id in hass?.states || {}) {
+      if (!id.startsWith('automation.')) continue;
+      const attributes = hass.states[id]?.attributes;
+      const last = attributes?.last_triggered ?? null, current = attributes?.current;
+      const before = this._triggerSnapshot?.get(id);
+      if (!firstLoad && !roleChanged && !sourceChanged && last != null &&
+          (!before || last !== before.last || (Number.isFinite(before.current) && Number.isFinite(current) && current < before.current))) triggerChanged = true;
+      triggerSnapshot.set(id, {last, current});
+    }
     this._triggerSnapshot = triggerSnapshot;
     this._sessionUserId = hass?.user?.id; this._sessionIsAdmin = !!hass?.user?.is_admin;
     this._hass = hass;
@@ -3541,20 +3550,25 @@ class HATraceViewer extends HTMLElement {
     // Align both sides by (path, ordinal). These are recorded instants, not action durations.
     const pageRows = rows.slice(this._comparisonPage * 50, (this._comparisonPage + 1) * 50);
     const pl = this._lang === 'pl';
+    const unchanged = new Set((view.result?.data?.nodes?.unchanged || []).map(point => JSON.stringify([point.path, point.ordinal])));
+    const changedRows = pageRows.filter(row => !unchanged.has(JSON.stringify([row.path, row.ordinal])));
+    const unchangedRows = pageRows.filter(row => unchanged.has(JSON.stringify([row.path, row.ordinal])));
+    const renderPoint = (row, side) => {
+      const node = row.nodes[side], isFirst = row.path === first?.path && row.ordinal === first?.ordinal;
+      const instant = node ? this._fmtTime(new Date(+view.runs[side].timestamp + node.offset_ms)) : '';
+      return `<div class="comparison-lane-point ${node ? '' : 'comparison-gap'}" data-path="${_esc(row.path)}" data-ordinal="${row.ordinal}" ${node ? `data-offset-ms="${node.offset_ms}"` : ''} ${isFirst ? 'data-comparison-first="true"' : ''}>
+        <span>${_esc(row.path)} #${row.ordinal + 1}</span>
+        ${node ? `<span title="${_esc(instant)}">${_esc(this._formatUi.number(node.offset_ms))} ms · ${_esc(this._comparisonPointStatus(node.status))}</span>`
+          : `<span class="comparison-missing">— ${pl ? 'Brak zapisu' : 'Not recorded'}</span>`}
+      </div>`;
+    };
     return `<div class="comparison-lanes" aria-label="${pl ? 'Dwa tory czasu wykonania' : 'Two execution timelines'}">${[0, 1].map(side => `
-      <section data-comparison-lane="${side}" class="comparison-lane" style="grid-row:span ${pageRows.length + 4}"><h4>${this._comparisonText(side === 0 ? 'baseline' : 'current')}</h4>
+      <section data-comparison-lane="${side}" class="comparison-lane" style="grid-row:span ${changedRows.length + 4}"><h4>${this._comparisonText(side === 0 ? 'baseline' : 'current')}</h4>
       <time>${_esc(this._fmtTime(view.runs[side].timestamp))}</time>
       ${rows.length ? `<div class="comparison-axis"><span>0 ms</span><span>${_esc(this._formatUi.number(max))} ms</span><div class="comparison-instant" aria-hidden="true">${pageRows.map(row => row.nodes[side] ? `<span class="comparison-dot" style="left:${max > 0 ? row.nodes[side].offset_ms / max * 100 : 0}%"></span>` : '').join('')}</div></div>` : `<p>${this._comparisonText('no_data')}</p>`}
       <p role="status">${!view.data[side] ? this._comparisonText(view.capabilities?.[side] || 'unavailable') : !view.data[side].nodes.length ? this._comparisonText('no_data') : `${view.data[side].nodes.length} ${pl ? 'zapisanych punktów' : 'recorded points'}`}</p>
-      ${pageRows.map(row => {
-        const node = row.nodes[side], isFirst = row.path === first?.path && row.ordinal === first?.ordinal;
-        const instant = node ? this._fmtTime(new Date(+view.runs[side].timestamp + node.offset_ms)) : '';
-        return `<div class="comparison-lane-point ${node ? '' : 'comparison-gap'}" data-path="${_esc(row.path)}" data-ordinal="${row.ordinal}" ${node ? `data-offset-ms="${node.offset_ms}"` : ''} ${isFirst ? 'data-comparison-first="true"' : ''}>
-          <span>${_esc(row.path)} #${row.ordinal + 1}</span>
-          ${node ? `<span title="${_esc(instant)}">${_esc(this._formatUi.number(node.offset_ms))} ms · ${_esc(this._comparisonPointStatus(node.status))}</span>`
-            : `<span class="comparison-missing">— ${pl ? 'Brak zapisu' : 'Not recorded'}</span>`}
-        </div>`;
-      }).join('')}</section>`).join('')}</div>`;
+      ${changedRows.map(row => renderPoint(row, side)).join('')}</section>`).join('')}</div>
+      ${unchangedRows.length ? `<details data-comparison-unchanged><summary>${pl ? 'Punkty bez zmian' : 'Unchanged points'} (${unchangedRows.length})</summary><div class="comparison-unchanged-rows">${unchangedRows.map(row => `<div class="comparison-unchanged-pair">${[0, 1].map(side => `<div><strong>${this._comparisonText(side === 0 ? 'baseline' : 'current')}</strong>${renderPoint(row, side)}</div>`).join('')}</div>`).join('')}</div></details>` : ''}`;
   }
 
   _renderComparisonPicker() {
@@ -3595,10 +3609,10 @@ class HATraceViewer extends HTMLElement {
 ` : ''}
       ${this._renderComparisonLanes(view, first)}
 
-      ${result?.data ? `<div class="comparison-actions">${first ? `<button type="button" id="jumpComparisonDifference" class="comparison-button">${this._comparisonText('jump')}</button>` : `<p>${this._comparisonText('no_difference')}</p>`}</div>
+      ${result?.data ? `<div class="comparison-actions">${first ? `<button type="button" id="jumpComparisonDifference" class="comparison-button">${this._comparisonText('jump')}</button>` : ''}</div>
         <ul class="comparison-points">${shown.filter(point => point.category !== 'unchanged').map(point => `<li ${point.path === first?.path && point.ordinal === first?.ordinal ? 'id="comparisonFirstDifference" tabindex="-1" class="comparison-first"' : ''}>
-          ${point.path === first?.path && point.ordinal === first?.ordinal ? `<strong>${this._comparisonText('first')}: </strong>` : ''}<span>${_esc(point.path)} #${point.ordinal + 1}</span>
-          <span>${this._comparisonText(point.category)}</span><span>${_esc(point.offset)} ms${Object.hasOwn(point, 'delta_ms') ? ` (Δ ${_esc(point.delta_ms)} ms)` : ''}</span></li>`).join('')}</ul>${shown.some(point => point.category === 'unchanged') ? `<details><summary>${this._lang === 'pl' ? 'Punkty bez zmian' : 'Unchanged points'} (${shown.filter(point => point.category === 'unchanged').length})</summary><ul class="comparison-points">${shown.filter(point => point.category === 'unchanged').map(point => `<li>${_esc(point.path)} #${point.ordinal + 1} · ${_esc(point.offset)} ms</li>`).join('')}</ul></details>` : ''}` : ''}
+          <span>${_esc(point.path)} #${point.ordinal + 1}</span>
+          <span>${this._comparisonText(point.category)}</span><span>${_esc(point.offset)} ms${Object.hasOwn(point, 'delta_ms') ? ` (Δ ${_esc(point.delta_ms)} ms)` : ''}</span></li>`).join('')}</ul>` : ''}
     </section>`;
   }
 
@@ -4172,6 +4186,9 @@ ${createUiV3({ language: this._lang }).css}
 .comparison-first { border: 2px solid var(--bento-primary); border-radius: 8px; background: var(--bento-primary-light); }
 @container (max-width: 500px) { .comparison-records { grid-template-columns: minmax(0, 1fr); } .comparison-points li { flex-direction: column; } }
 @container (max-width: 500px) { .comparison-lanes { grid-template-columns:minmax(0,1fr) !important; } .comparison-lane { grid-row:auto !important; } }
+.comparison-unchanged-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:8px 0; }
+.comparison-unchanged-pair > div { min-width:0; }
+@container (max-width: 500px) { .comparison-unchanged-pair { grid-template-columns:minmax(0,1fr); } }
 .comparison-lanes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0; }
 .comparison-lane { min-width:0; display:grid; grid-template-rows:subgrid; grid-row:span 4; align-content:start; }
 .comparison-lane h4 { margin:0; }
