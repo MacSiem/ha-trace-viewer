@@ -1,3 +1,11 @@
+## 5.3 (draft)
+
+- Update new and completed runs in the open card while preserving the selected comparison, focus and position.
+- Give narrow comparisons full-width run timelines, a shared elapsed scale and an outlined first difference; collapse unchanged points.
+- Group runs by date and show shorter time labels with time-zone offsets when needed.
+- Choose an opening tab and automation in the visual editor; leave automation empty to show all.
+- Accept native trace details with deeply nested automation configuration while keeping comparison limited to recorded execution data.
+
 ## 4.3.1 (2026-10-30)
 
 - Protect CSV exports against formulas hidden behind invisible characters. A value that starts with zero-width, direction or other format controls before `=`, `+`, `-` or `@` now gets the same leading apostrophe as a visible formula; ordinary labels are unchanged.
