@@ -4200,12 +4200,12 @@ ${createUiV3({ language: this._lang }).css}
 .comparison-points li { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px; overflow-wrap: anywhere; }
 .comparison-first { border: 2px solid var(--bento-primary); border-radius: 8px; background: var(--bento-primary-light); }
 @container (max-width: 500px) { .comparison-records { grid-template-columns: minmax(0, 1fr); } .comparison-points li { flex-direction: column; } }
-@container (max-width: 500px) { .comparison-lanes { grid-template-columns:minmax(0,1fr) !important; } .comparison-lane { grid-row:auto !important; } }
 .comparison-unchanged-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:8px 0; }
 .comparison-unchanged-pair > div { min-width:0; }
 @container (max-width: 500px) { .comparison-unchanged-pair { grid-template-columns:minmax(0,1fr); } }
 .comparison-lanes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0; }
 .comparison-lane { min-width:0; display:grid; grid-template-rows:subgrid; grid-row:span 4; align-content:start; }
+@container (max-width: 500px) { .comparison-lanes { grid-template-columns:minmax(0,1fr); } .comparison-lane { grid-row:auto !important; grid-template-rows:none; } }
 .comparison-lane h4 { margin:0; }
 .comparison-lane time { overflow-wrap:anywhere; }
 .comparison-axis { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; font-size:12px; }

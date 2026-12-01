@@ -85,7 +85,7 @@ your Home Assistant theme. No household trace is shown.*
 
 ![Comparison of two synthetic runs at 390 px](docs/screenshots/card-comparison-synthetic-5.3.png)
 
-The 5.3 screenshot was captured in headless Chrome from the actual card at a 390 px viewport, using two archived synthetic Home Assistant trace details. The export dialog shows the reviewed export scope; no production traces were used.
+The 5.3 screenshot was captured in headless Chrome from the actual card at a 390 px viewport, using two archived synthetic Home Assistant trace details. No production traces were used.
 
 *Two elapsed timelines keep recorded points aligned. The outlined first difference
 and the point list use the same Analyzer comparison. Missing points remain gaps;
