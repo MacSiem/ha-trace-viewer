@@ -43,18 +43,18 @@ test('all current navigation options reuse real handlers, selected panes and lab
 });
 test('available navigation width transfers focus, retaining drafts and caret without rebuilding content',()=>{
  const f=fixture();try{
-  const reads=f.calls.length,first=f.native()[0];first.focus();f.resize(260);
+  const reads=f.calls.length,first=f.native()[0];first.focus();f.resize(150);
   assert.equal(f.card.shadowRoot.querySelector(NAV).hidden,true);assert.equal(f.card.shadowRoot.activeElement,f.picker());
   f.resize(320);assert.equal(f.card.shadowRoot.querySelector(NAV).hidden,false);assert.equal(f.card.shadowRoot.activeElement,f.native()[0]);
 
   const input=f.card.shadowRoot.getElementById(DRAFT_ID);input.value='synthetic unsubmitted draft';input.focus();input.setSelectionRange(2,8,'backward');
-  f.resize(260);f.resize(900);
+  f.resize(150);f.resize(900);
   assert.equal(f.card.shadowRoot.getElementById(DRAFT_ID),input);assert.equal(f.card.shadowRoot.activeElement,input);
   assert.equal(input.value,'synthetic unsubmitted draft');assert.equal(input.selectionStart,2);assert.equal(input.selectionEnd,8);assert.equal(input.selectionDirection,'backward');
   f.card.render();const restored=f.card.shadowRoot.getElementById(DRAFT_ID);
   assert.equal(restored.value,'synthetic unsubmitted draft');assert.equal(f.card.shadowRoot.activeElement,restored);assert.equal(restored.selectionStart,2);assert.equal(restored.selectionEnd,8);assert.equal(restored.selectionDirection,'backward');
   assert.equal(f.calls.length,reads);
-  f.resize(260);f.picker().focus();f.card._lang='pl';f.card._hass.language='pl';f.card.render();
+  f.resize(150);f.picker().focus();f.card._lang='pl';f.card._hass.language='pl';f.card.render();
   assert.equal(f.card.shadowRoot.activeElement,f.picker());assert.equal(f.picker().labels[0].textContent.trim(),'Zakładka');
   assert.deepEqual([...f.picker().options].map(o=>o.textContent),f.native().map(b=>b.getAttribute('aria-label')||b.textContent.trim()));
   f.dom.window.document.getElementById('outside').focus();f.card.render();assert.equal(f.dom.window.document.activeElement.id,'outside');
@@ -62,7 +62,7 @@ test('available navigation width transfers focus, retaining drafts and caret wit
 });
 test('active picker follows native navigation and no detached containers remain observed after rerenders',()=>{
  const f=fixture();try{
-  f.resize(260);f.choose(['timeline','related','changes','config','json'][1]);f.native()[2].click();assert.equal(f.picker().value,['timeline','related','changes','config','json'][2]);
+  f.resize(150);f.choose(['timeline','related','changes','config','json'][1]);f.native()[2].click();assert.equal(f.picker().value,['timeline','related','changes','config','json'][2]);
   const current=f.card.shadowRoot.querySelector(NAV).parentElement;
   for(const observer of f.observers)for(const target of observer.targets)assert.ok(target===f.card||target===current);
   f.card._hass.user.is_admin=false;f.card.render();assert.equal(f.picker(),null);assert.equal(f.card.shadowRoot.querySelector('[data-dtab]'),null);
