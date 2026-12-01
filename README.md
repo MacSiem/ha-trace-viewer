@@ -51,7 +51,9 @@ this automation's nearest earlier retained run. This searches the available
 history independently of the active filters. It does not imply that Home
 Assistant retained every execution. You can also select two runs manually.
 
-The two timelines show recorded execution points on a shared elapsed-time axis.
+New and completed runs update the open card while preserving the selected
+comparison, focus and position. On narrow screens each run has a full-width
+timeline. The two timelines show recorded execution points on a shared elapsed-time axis.
 Matching paths and repeated-point ordinals line up across both runs. The first
 confirmed difference is outlined, with the conclusion above the point list.
 **Not recorded** is a gap, not a zero. The spacing between points does not prove
@@ -89,10 +91,13 @@ the expandable source and limits explain what can be concluded.*
 
 ## Installation
 
-1. Open HACS → Custom repositories.
-2. Add `https://github.com/MacSiem/ha-trace-viewer` as category **Dashboard**
-   (Lovelace plugin).
-3. Install **HA Trace Viewer** and reload your browser.
+1. In HACS, search **Trace Viewer** in the **Dashboard** category.
+2. Download it and reload Home Assistant in your browser.
+3. Edit your dashboard and add the **HA Trace Viewer** card.
+
+The repository `MacSiem/ha-trace-viewer` is listed in the HACS default
+plugin catalogue. The visual card editor can select the opening tab and an
+automation; leave automation empty to show all automations.
 
 ## Quick start
 
