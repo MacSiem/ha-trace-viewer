@@ -1445,7 +1445,7 @@ const haToolsBentoCSS = `
 .tab, .tab-btn, .tab-button, .dtab {
   padding: 8px 16px !important;
   border: none !important; background: transparent !important; cursor: pointer !important;
-  font-size: 13px !important; font-weight: 600 !important;
+  font-size: 14px !important; font-weight: 600 !important;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif !important;
   color: var(--bento-text-secondary) !important;
   border-radius: var(--bento-radius-pill) !important;
@@ -1811,7 +1811,7 @@ function _bindFamilyNavigation(card, restoreFocus=null) {
     const input=currentLabel.querySelector('select'),active=root.activeElement;
     const style=getComputedStyle(currentNav);
     const available=width-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0);
-    const narrow=available>0&&available<280,fromTab=currentNav.contains(active),fromPicker=active===input;
+    const narrow=available>0&&available<160,fromTab=currentNav.contains(active),fromPicker=active===input;
     currentNav.hidden=narrow;currentLabel.hidden=!narrow;
     if(narrow&&fromTab)input.focus({preventScroll:true});
     else if(!narrow&&fromPicker)currentNav.querySelector('button.'+FAMILY_ACTIVE)?.focus({preventScroll:true});
@@ -3820,8 +3820,8 @@ class HATraceViewer extends HTMLElement {
       </div>
 
       <!-- Tabs -->
-      <div class="det-tabs">
-        ${tabs.map(t => `<button class="dtab ${this.detailTab === t ? 'act' : ''}" data-dtab="${t}" role="tab" aria-selected="${!!(this.detailTab === t )}">${tabLabels[t]}</button>`).join('')}
+      <div class="det-tabs" role="tablist" aria-label="${this._lang === 'pl' ? 'Szczegóły śladu' : 'Trace details'}">
+        ${tabs.map(t => `<button class="dtab ${this.detailTab === t ? 'act' : ''}" data-dtab="${t}" role="tab" tabindex="${this.detailTab === t ? 0 : -1}" aria-selected="${!!(this.detailTab === t )}">${tabLabels[t]}</button>`).join('')}
       </div>
 
       <!-- Tab content -->
@@ -3867,11 +3867,11 @@ class HATraceViewer extends HTMLElement {
         <div class="topbar">
           <span class="title">${_esc(this.config.title || this._t('traceViewer'))}</span>
           <div class="topbar-r">
-            <span class="trace-saved-badge" id="traceStorageInfo" title="${this._lang === 'pl' ? 'Zapisane ślady' : 'Saved traces'}" style="font-size:11px;color:var(--bento-text-secondary);padding:4px 8px;background:var(--bento-bg);border-radius:var(--radius-xs);border:1px solid var(--bento-border);display:inline-flex;align-items:center;gap:4px">\u{1F4BE} ${this._lang === 'pl' ? 'Zapisane: ' + this._getStoredTraceCount() : this._getStoredTraceCount() + ' saved'}</span><button type="button" class="trace-settings-btn" id="goToSettingsBtn" title="${this._lang === 'pl' ? 'Ustawienia Trace Viewer' : 'Trace Viewer Settings'}" style="font-size:11px;color:var(--bento-text-secondary);padding:4px 8px;background:var(--bento-bg);border-radius:var(--radius-xs);border:1px solid var(--bento-border);cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-left:6px">\u2699\uFE0F ${this._lang === 'pl' ? 'Ustawienia' : 'Settings'}</button>
+            <span class="trace-saved-badge" id="traceStorageInfo" title="${this._lang === 'pl' ? 'Zapisane ślady' : 'Saved traces'}" style="font-size:12px;color:var(--bento-text-secondary);padding:4px 8px;background:var(--bento-bg);border-radius:var(--radius-xs);border:1px solid var(--bento-border);display:inline-flex;align-items:center;gap:4px">\u{1F4BE} ${this._lang === 'pl' ? 'Zapisane: ' + this._getStoredTraceCount() : this._getStoredTraceCount() + ' saved'}</span><button type="button" class="trace-settings-btn" id="goToSettingsBtn" title="${this._lang === 'pl' ? 'Ustawienia Trace Viewer' : 'Trace Viewer Settings'}" style="font-size:12px;color:var(--bento-text-secondary);padding:4px 8px;background:var(--bento-bg);border-radius:var(--radius-xs);border:1px solid var(--bento-border);cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-left:6px">\u2699\uFE0F ${this._lang === 'pl' ? 'Ustawienia' : 'Settings'}</button>
             <div class="dd" id="expDD">
               <button class="btn-s" id="expBtn" ${!this._exportRows('all').length && this.selectedAutoIds.size === 0 ? 'disabled' : ''}>${this._t('export')} \u25BE</button>
               <div class="dd-menu">
-                <div style="padding:8px;font-size:11px">${this._lang === 'pl' ? 'Podgląd przed zapisem. Pola prywatne domyślnie wyłączone.' : 'Preview before saving. Private fields off by default.'}</div>
+                <div style="padding:8px;font-size:14px">${this._lang === 'pl' ? 'Podgląd przed zapisem. Pola prywatne domyślnie wyłączone.' : 'Preview before saving. Private fields off by default.'}</div>
                 ${this._exportRows('all').length ? `<button type="button" class="dd-i" data-exp="all-json">JSON (${this._lang === 'pl' ? 'wszystkie w bieżącym zakresie' : 'all in current scope'})</button><button type="button" class="dd-i" data-exp="all-csv">CSV (${this._lang === 'pl' ? 'wszystkie w bieżącym zakresie' : 'all in current scope'})</button><div class="dd-div"></div>` : ''}
                 ${selN > 0 ? `<button type="button" class="dd-i" data-exp="sel-json">JSON (${selN} traces ${this._t('selected')})</button><button type="button" class="dd-i" data-exp="sel-csv">CSV (${selN} traces ${this._t('selected')})</button><div class="dd-div"></div>` : ''}
                 ${this.selectedAutoIds.size > 0 ? `<button type="button" class="dd-i" data-exp="auto-json">JSON (${this.selectedAutoIds.size} ${this._t('automations')})</button><button type="button" class="dd-i" data-exp="auto-csv">CSV (${this.selectedAutoIds.size} ${this._t('automations')})</button><div class="dd-div"></div>` : ''}
@@ -3952,7 +3952,7 @@ class HATraceViewer extends HTMLElement {
           </div>
         </div>
         ${this._renderComparison()}
-        ${this._hass?.user?.is_admin && this.config?.show_support !== false && !this._supportDismissed() ? `<div class="donate-section" data-source="own-card" style="margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline">${this._lang === 'pl' ? 'Dobrowolne wsparcie HA Tools' : 'Optional support for HA Tools'}</a><button type="button" class="support-dismiss" aria-label="${this._lang === 'pl' ? 'Ukryj link wsparcia' : 'Dismiss support link'}" style="margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer">×</button></div>` : ''}
+        ${this._hass?.user?.is_admin && this.config?.show_support !== false && !this._supportDismissed() ? `<div class="donate-section" data-source="own-card" style="margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem" target="_blank" rel="noopener noreferrer" style="font-size:14px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline">${this._lang === 'pl' ? 'Dobrowolne wsparcie HA Tools' : 'Optional support for HA Tools'}</a><button type="button" class="support-dismiss" aria-label="${this._lang === 'pl' ? 'Ukryj link wsparcia' : 'Dismiss support link'}" style="margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer">×</button></div>` : ''}
       </div>
     </div>`;
     this._bindEvents();
@@ -4168,8 +4168,22 @@ class HATraceViewer extends HTMLElement {
       this.detailTab = tab.dataset.dtab;
       this.render();
       const nav=this.shadowRoot.querySelector('.det-tabs');
-      (nav?.hidden ? this.shadowRoot.getElementById('ha-tools-tab-picker') : this.shadowRoot.querySelector(`[data-dtab="${this.detailTab}"]`))?.focus({ preventScroll:true });
+      const active = nav?.hidden ? this.shadowRoot.getElementById('ha-tools-tab-picker') : this.shadowRoot.querySelector(`[data-dtab="${this.detailTab}"]`);
+      active?.focus({ preventScroll:true });
+      if (nav && active && !nav.hidden) {
+        const box=nav.getBoundingClientRect(), selected=active.getBoundingClientRect();
+        if(selected.left<box.left) nav.scrollLeft+=selected.left-box.left;
+        else if(selected.right>box.right) nav.scrollLeft+=selected.right-box.right;
+      }
     }));
+    $('.det-tabs')?.addEventListener('keydown', event => {
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      const tabs=Array.from(this.shadowRoot.querySelectorAll('.det-tabs [role="tab"]'));
+      const current=tabs.indexOf(event.target); if(current<0 || !tabs.length) return;
+      const index=event.key==='Home'?0:event.key==='End'?tabs.length-1:
+        (current+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+      event.preventDefault(); tabs[index].click();
+    });
 
     // Copy JSON
     $('#cpJson')?.addEventListener('click', () => {
@@ -4549,7 +4563,7 @@ ${createUiV3({ language: this._lang }).css}
 .det-time { font-size: 12px; color: var(--bento-text-secondary); }
 .det-badge {
   display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px;
-  border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap;
+  border-radius: 20px; font-size: 12px; font-weight: 600; white-space: nowrap;
   letter-spacing: 0.02em; text-transform: uppercase;
 }
 .det-dur { margin-left: 4px; opacity: 0.8; }
@@ -4622,9 +4636,9 @@ ${createUiV3({ language: this._lang }).css}
   background: var(--bento-card);
 }
 .rel-item:hover { border-color: var(--bento-primary); box-shadow: var(--shadow); }
-.rel-entity { font-size: 13px; font-weight: 600; color: var(--bento-primary); }
-.rel-action { font-size: 13px; color: var(--bento-text); }
-.rel-time { font-size: 11px; color: var(--bento-text-secondary); }
+.rel-entity { font-size: 14px; font-weight: 600; color: var(--bento-primary); }
+.rel-action { font-size: 14px; color: var(--bento-text); }
+.rel-time { font-size: 12px; color: var(--bento-text-secondary); }
 
 /* Changed vars */
 .cv-item {
