@@ -1,10 +1,12 @@
-## 5.3 (draft)
+## 5.3.0
 
 - Update new and completed runs in the open card while preserving the selected comparison, focus and position.
 - Give narrow comparisons full-width run timelines, a shared elapsed scale and an outlined first difference; collapse unchanged points.
 - Group runs by date and show shorter time labels with time-zone offsets when needed.
 - Choose an opening tab and automation in the visual editor; leave automation empty to show all.
 - Accept native trace details with deeply nested automation configuration while keeping comparison limited to recorded execution data.
+- Keep tabs on one scrollable line on narrow screens, with keyboard navigation and a visible focused tab.
+- Improve text readability in trace details, saved history, settings and the reviewed export dialog.
 
 ## 4.3.1 (2026-10-30)
 
