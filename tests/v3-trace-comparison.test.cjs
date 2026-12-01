@@ -265,3 +265,26 @@ test('comparison W6 clears an open preview when pair changes and refuses unconfi
  const root=viewer.shadowRoot.querySelector('[data-ha-tools-export]').shadowRoot;select(viewer,rows[0]);assert.equal(root.querySelector('[data-export="preview"]').textContent,'');assert.equal(root.querySelector('[data-export="save"]').disabled,true);
  root.querySelector('[data-export="cancel"]').click();viewer._comparisonView={runs:rows,result:{status:'available',data:{}},data:null};viewer._exportComparison();assert.equal(viewer.shadowRoot.querySelector('[data-ha-tools-export]'),null);
 });
+
+test('native deep config does not hide two real traces or leak into comparison export', async t => {
+  const deep = {}; let cursor = deep; for (let i=0;i<20;i++) cursor = cursor.nested = {}; cursor.secret='TV_SYNTHETIC_PRIVATE';
+  const requests=[]; const {viewer,rows}=fixture(t,undefined,async req=>{requests.push(req);return full(req.run_id,req.item_id,req.run_id==='old'?[['action/0',10]]:[['action/0',10],['action/1',20]],{last_step:'action/1',trigger:'synthetic',config:deep,blueprint_inputs:null,context:{id:'synthetic',parent_id:null,user_id:null}})});
+  rows.forEach(r=>select(viewer,r));await viewer._compareSelectedRuns();
+  assert.equal(viewer._comparisonView.result.status,'available');assert.deepEqual(Array.from(viewer._comparisonView.data, d=>d.nodes.length),[1,2]);assert.equal(requests.length,2);
+  assert.doesNotMatch(JSON.stringify(viewer._comparisonView),/TV_SYNTHETIC_PRIVATE/);
+  viewer._exportComparison();await new Promise(r=>setImmediate(r));const modal=viewer.shadowRoot.querySelector('[data-ha-tools-export]').shadowRoot;
+  for(const enabled of [false,true]){const checkbox=modal.querySelector('[data-export="private"]');checkbox.checked=enabled;checkbox.dispatchEvent(new viewer.ownerDocument.defaultView.Event('change',{bubbles:true}));modal.querySelector('[data-export="refresh"]').click();await new Promise(r=>setImmediate(r));const preview=modal.querySelector('[data-export="preview"]').textContent;assert.equal(JSON.parse(preview).records.length,2);assert.doesNotMatch(preview,/TV_SYNTHETIC_PRIVATE/)}
+});
+
+test('deep native config is omitted for current-detail reuse and its export, without relaxing trace validation',async t=>{
+ const deep={};let cursor=deep;for(let i=0;i<20;i++)cursor=cursor.n={};cursor.secret='TV_SYNTHETIC_PRIVATE';
+ const {viewer,rows}=fixture(t,undefined,async req=>full(req.run_id,req.item_id,[['action/0',100]],{config:deep}));viewer._comparisonDetailSourceEpoch=viewer._comparisonSourceEpoch;viewer.traceDetail={trace:rows[0],rawData:full('old','a',[['action/0',100]],{config:deep}),steps:[],changedVars:[],relatedEntities:[],configYaml:''};
+ assert.equal(viewer._normalizedExportDetail(rows[0])?.data.nodes.length,1);rows.forEach(r=>select(viewer,r));await viewer._compareSelectedRuns();assert.equal(viewer._comparisonView.result.status,'available');
+});
+
+test('comparison projection preserves malformed, unknown fields, accessor and node limits',async t=>{
+ const deep={};let c=deep;for(let i=0;i<20;i++)c=c.n={};
+ for(const mutate of [x=>{x.trace['action/0'][0].path='wrong/0'},x=>{x.unexpected=true},x=>{Object.defineProperty(x,'config',{get(){throw Error('must not read')},enumerable:true,configurable:true})},x=>{x.trace['action/0'][0].changed_variables={value:'x'.repeat(4097)}}]){
+  const {viewer,rows}=fixture(t,undefined,async req=>{const x=full(req.run_id,req.item_id,[['action/0',100]],{config:deep});mutate(x);return x});rows.forEach(r=>select(viewer,r));await viewer._compareSelectedRuns();assert.equal(viewer._comparisonView.result.status,'malformed');
+ }
+});
