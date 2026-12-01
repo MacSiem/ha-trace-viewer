@@ -3114,6 +3114,21 @@ class HATraceViewer extends HTMLElement {
     return checked.status === 'available' && JSON.stringify(checked.data) === JSON.stringify(view.result.data);
   }
 
+  // Analyzer never reads config when normalizing execution points. Exclude only
+  // that potentially deep, private subtree; leave all other fields for its
+  // unchanged shape, size, depth and identity validation.
+  _traceWithoutConfig(payload) {
+    try {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
+      const descriptors = Object.getOwnPropertyDescriptors(payload);
+      if (!Object.hasOwn(descriptors, 'config')) return payload;
+      const config = descriptors.config;
+      if (!config.enumerable || !Object.hasOwn(config, 'value')) return payload;
+      delete descriptors.config;
+      return Object.defineProperties(Object.create(Object.getPrototypeOf(payload)), descriptors);
+    } catch (_error) { return payload; }
+  }
+
   _normalizedExportDetail(row) {
     if (this._comparisonView?.data?.some(run => run?.run_id === row.id && run.item_id === row.item_id)
       && this._comparisonExportable()) {
@@ -3122,7 +3137,7 @@ class HATraceViewer extends HTMLElement {
     }
     if (this._comparisonDetailSourceEpoch === this._comparisonSourceEpoch && !this.traceDetail?.unavailable
       && this.traceDetail?.trace && this._comparisonIdentity(this.traceDetail.trace) === this._comparisonIdentity(row)) {
-      const capability = tvTraceContract.normalizeFull(this.traceDetail.rawData, { expectedItemId: row.item_id });
+      const capability = tvTraceContract.normalizeFull(this._traceWithoutConfig(this.traceDetail.rawData), { expectedItemId: row.item_id });
       if (capability.status === 'available' && capability.data.run_id === row.id && capability.data.item_id === row.item_id) {
         return { data: capability.data, source: 'current_detail' };
       }
@@ -3448,8 +3463,8 @@ class HATraceViewer extends HTMLElement {
       && detail?.trace && this._comparisonIdentity(detail.trace) === this._comparisonIdentity(run)
       && !detail.unavailable;
     const capability = loaded
-      ? tvTraceContract.normalizeFull(detail.rawData, { expectedItemId: run.item_id })
-      : await tvTraceContract.requestFull({ hass, itemId: run.item_id, runId: run.id, signal });
+      ? tvTraceContract.normalizeFull(this._traceWithoutConfig(detail.rawData), { expectedItemId: run.item_id })
+      : await tvTraceContract.requestFull({ hass: { user: hass.user, callWS: async request => this._traceWithoutConfig(await hass.callWS(request)) }, itemId: run.item_id, runId: run.id, signal });
     // Analyzer validates item_id; the consuming card also checks the exact requested run_id.
     if (capability.status === 'available' && (capability.data.run_id !== run.id || capability.data.item_id !== run.item_id)) {
       return { status: 'malformed' };
