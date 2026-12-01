@@ -3264,7 +3264,11 @@ class HATraceViewer extends HTMLElement {
         finally { if (this._exportHandoff === handoff) this._exportHandoff = null; }
       } });
     // Factory opens synchronously and starts only one preview. No post-await open.
-    if (launchRevision === this._exportRevision && this.isConnected) this._exportDialog.open({ opener: opener || this._exportOpener(scope) });
+    if (launchRevision === this._exportRevision && this.isConnected) {
+      this._exportDialog.open({ opener: opener || this._exportOpener(scope) });
+      const preview = this.shadowRoot.querySelector('[data-ha-tools-export]')?.shadowRoot?.querySelector('[data-export=preview]');
+      if (preview) preview.style.fontSize = '14px';
+    }
   }
 
   _exportOpener(scope) {
