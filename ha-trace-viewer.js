@@ -1,4 +1,4 @@
-/* HA Tools split — ha-trace-viewer v5.3.0 (2026-12-01) — single-tool standalone repo */
+/* HA Tools split — ha-trace-viewer v5.3.1 — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -1860,7 +1860,8 @@ const _FAMILY_CONTROL_CSS = `
 :host input:not([type=checkbox]):not([type=radio]),:host select,:host textarea {
   box-sizing:border-box;min-height:44px !important;min-width:44px !important;max-width:100%;
 }
-:host button,:host summary,:host a[href] { white-space:normal !important;overflow-wrap:anywhere; }
+/* Prose labels wrap between words; a word breaks only if it alone exceeds the width. */
+:host button,:host summary,:host a[href] { white-space:normal !important;overflow-wrap:break-word; }
 :host a[href] { display:inline-flex;align-items:center; }
 :host label:has(input[type=checkbox]) { min-height:44px !important;min-width:44px;display:flex;align-items:center;gap:8px;cursor:pointer; }
 :host input[type=checkbox] { width:18px;height:18px;flex:none; }
@@ -1871,8 +1872,10 @@ const _FAMILY_CONTROL_CSS = `
 .ht-tab-picker { min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px;margin:0 0 8px; }
 .ht-tab-picker select { width:100%;font:inherit;color:var(--primary-text-color,inherit);background:var(--card-background-color,transparent);padding:8px;border:1px solid var(--divider-color,#aaa);border-radius:8px; }
 .ht-tab-picker[hidden],.tabs[hidden],.det-tabs[hidden] { display:none !important; }
-.tabs,.det-tabs { display:flex;flex-wrap:wrap !important;overflow:visible !important;min-width:0;max-width:100%; }
-:host .tabs button,:host .det-tabs button { min-height:44px !important;min-width:44px !important;white-space:normal !important;overflow-wrap:anywhere; }
+/* Tab strips stay on one horizontally scrollable line; labels never wrap. */
+.tabs,.det-tabs { display:flex;flex-wrap:nowrap !important;overflow-x:auto !important;overflow-y:hidden !important;min-width:0;max-width:100%; }
+/* Tabs may grow but never shrink below their label (the shared .dtab rule allowed shrinking). */
+:host .tabs button,:host .det-tabs button { min-height:44px !important;min-width:44px !important;white-space:nowrap !important;flex:1 0 auto !important; }
 .family-row-action { flex:1 1 auto; min-width:0; border:0; background:transparent; color:inherit; font:inherit; text-align:left; padding:0; }
 .family-trace-action { display:flex; align-items:center; gap:10px; }
 .tgroup-h { width:100%; border:0; color:inherit; font:inherit; text-align:left; }
@@ -2141,6 +2144,10 @@ class HATraceViewer extends HTMLElement {
 
   // ============================================================
 
+  // Live refresh coalescing: wait for 1.5 s without new triggers, at most 5 s.
+  static get LIVE_REFRESH_DELAY_MS() { return 1500; }
+  static get LIVE_REFRESH_MAX_WAIT_MS() { return 5000; }
+
   static get _translations() {
     return {
       en: {
@@ -2238,17 +2245,10 @@ class HATraceViewer extends HTMLElement {
   set hass(hass) {
     const previousLanguage = this._lang;
     const previousFormatKey = this._displayFormatKey;
-    try {
-      var _bg = (getComputedStyle(this).getPropertyValue('--card-background-color') || getComputedStyle(this).getPropertyValue('--primary-background-color') || '').trim();
-      var _d = false;
-      if (_bg) {
-        var _h, _r, _g, _b, _m;
-        if (_bg.charAt(0) === '#') { _h = _bg.slice(1); if (_h.length === 3) _h = _h.replace(/(.)/g, '$1$1'); _r = parseInt(_h.slice(0,2),16); _g = parseInt(_h.slice(2,4),16); _b = parseInt(_h.slice(4,6),16); }
-        else { _m = _bg.match(/[\d.]+/g); if (_m) { _r = +_m[0]; _g = +_m[1]; _b = +_m[2]; } }
-        if (_r != null) _d = (0.2126*_r + 0.7152*_g + 0.0722*_b) / 255 < 0.5;
-      } else if (hass && hass.themes) { _d = !!hass.themes.darkMode; }
-      this.classList.toggle('bento-dark', _d);
-    } catch (e) {}
+    // Theme luminance reads computed CSS. Only a new HA themes object (or a
+    // first connection, see connectedCallback) can change it; ordinary state
+    // pushes reuse the same themes reference and must not force style reads.
+    if (!this._themeApplied || this._hass?.themes !== hass?.themes) this._applyTheme(hass);
 
     if (hass?.language) this._lang = hass.language.startsWith('pl') ? 'pl' : 'en';
     const firstLoad = !this._hass;
@@ -2298,6 +2298,22 @@ class HATraceViewer extends HTMLElement {
   }
 
   // ============================================================
+
+  _applyTheme(hass) {
+    this._themeApplied = this.isConnected;
+    try {
+      const style = this.isConnected ? getComputedStyle(this) : null;
+      var _bg = style ? (style.getPropertyValue('--card-background-color') || style.getPropertyValue('--primary-background-color') || '').trim() : '';
+      var _d = false;
+      if (_bg) {
+        var _h, _r, _g, _b, _m;
+        if (_bg.charAt(0) === '#') { _h = _bg.slice(1); if (_h.length === 3) _h = _h.replace(/(.)/g, '$1$1'); _r = parseInt(_h.slice(0,2),16); _g = parseInt(_h.slice(2,4),16); _b = parseInt(_h.slice(4,6),16); }
+        else { _m = _bg.match(/[\d.]+/g); if (_m) { _r = +_m[0]; _g = +_m[1]; _b = +_m[2]; } }
+        if (_r != null) _d = (0.2126*_r + 0.7152*_g + 0.0722*_b) / 255 < 0.5;
+      } else if (hass && hass.themes) { _d = !!hass.themes.darkMode; }
+      this.classList.toggle('bento-dark', _d);
+    } catch (e) {}
+  }
 
   _isAdminSession(epoch) { return epoch === this._accessEpoch && !!this._hass?.user?.is_admin; }
 
@@ -2398,15 +2414,31 @@ class HATraceViewer extends HTMLElement {
 
   // Core exposes trace/list as an admin-only pull API. last_triggered changes
   // after an action starts; coalesce HA state updates without periodic polling.
+  // A busy home can trigger many automations per second, so reads wait for a
+  // quiet period (trailing debounce) but never longer than the maximum wait,
+  // and at most one read is in flight. A trigger during a read marks the view
+  // dirty, so the newest list is always read after the current one finishes.
   _queueLiveRefresh() {
     this._liveDirty = true;
-    if (!this._liveScheduled) {
-      this._liveScheduled = true;
-      queueMicrotask(() => { this._liveScheduled = false; this._flushLiveRefresh(); });
-    }
+    const fire = () => this._fireLiveRefresh();
+    clearTimeout(this._liveDebounceTimer);
+    this._liveDebounceTimer = setTimeout(fire, HATraceViewer.LIVE_REFRESH_DELAY_MS);
+    if (!this._liveMaxWaitTimer) this._liveMaxWaitTimer = setTimeout(fire, HATraceViewer.LIVE_REFRESH_MAX_WAIT_MS);
+  }
+
+  _cancelLiveRefreshTimers() {
+    clearTimeout(this._liveDebounceTimer); clearTimeout(this._liveMaxWaitTimer);
+    this._liveDebounceTimer = null; this._liveMaxWaitTimer = null;
+  }
+
+  _fireLiveRefresh() {
+    this._cancelLiveRefreshTimers();
+    this._flushLiveRefresh();
   }
 
   async _flushLiveRefresh() {
+    // A scheduled read owns pending triggers; catch-up calls must not bypass it.
+    if (this._liveDebounceTimer || this._liveMaxWaitTimer) return;
     if (!this._liveDirty || this._livePending || this._loadingTraces || this._loadingSelected || !this.isConnected || !this._hass?.user?.is_admin) return;
     this._liveDirty = false;
     const epoch = this._accessEpoch, requestToken = this._listRequestToken;
@@ -4778,8 +4810,6 @@ ${_FAMILY_CONTROL_CSS}
 .family-check { width:44px;height:44px;flex:none;justify-content:center; }
 .family-check input { margin:0; }
 :host .dd-i[data-exp] { width:100%;text-align:left;font:inherit;border:0;border-radius:0;background:transparent;color:inherit; }
-:host .det-tabs { flex-wrap:nowrap !important; overflow-x:auto !important; }
-:host .det-tabs button { white-space:nowrap !important; flex:0 0 auto; }
 @container family-trace (width < 1200px) {
   .panels { flex-direction:column; }
   .pan-left,.pan-center,.pan-right { width:100% !important;max-height:none !important;min-width:0 !important;flex:auto; }
@@ -4804,6 +4834,7 @@ ${_FAMILY_CONTROL_CSS}
   }
 
   connectedCallback() {
+    if (this._hass) this._applyTheme(this._hass);
     clearTimeout(this._comparisonMoveTimer); this._comparisonMoveTimer = null;
     const moved = this._comparisonMove;
     this._comparisonMove = null;
@@ -4853,6 +4884,7 @@ ${_FAMILY_CONTROL_CSS}
     this._invalidateComparison(true);
     if (!move) this._disconnectComparisonLifecycle();
     this._accessEpoch++; this._traceLoadToken = null; this._detailLoadToken = null; this._liveDirty = false;
+    this._cancelLiveRefreshTimers();
     _disconnectFamilyNavigation(this);this._familyNavWidth=null;
     // Canceled requests cannot finish their loading state after reconnection.
     // Keep completed details, but clear a selection whose request was canceled.
@@ -4890,13 +4922,25 @@ class HaTraceViewerEditor extends HTMLElement {
     this._updateTitleLabel();
     this._syncOptions();
   }
-  _titleLabel() {
+  _editorLang() {
     const language = typeof this._config?.language === 'string' ? this._config.language : this._hass?.language || navigator.language || 'en';
-    return language.startsWith('pl') ? 'Tytuł' : 'Title';
+    return language.startsWith('pl') ? 'pl' : 'en';
   }
+  _label(key) {
+    const labels = {
+      en: { title:'Title', defaultTab:'Default view', saved:'Saved preference', automations:'Automations', allTraces:'All traces', automation:'Automation', all:'All' },
+      pl: { title:'Tytuł', defaultTab:'Widok domyślny', saved:'Zapisana preferencja', automations:'Automatyzacje', allTraces:'Wszystkie ślady', automation:'Automatyzacja', all:'Wszystkie' },
+    };
+    return labels[this._editorLang()][key];
+  }
+  _titleLabel() { return this._label('title'); }
   _updateTitleLabel() {
-    const label = this.shadowRoot.querySelector('label[for="cf_title"]');
-    if (label) label.textContent = this._titleLabel();
+    const root = this.shadowRoot;
+    for (const [selector, key] of [['label[for="cf_title"]','title'], ['label[for="cf_default_tab"]','defaultTab'], ['label[for="cf_automation"]','automation'],
+      ['#cf_default_tab option[value=""]','saved'], ['#cf_default_tab option[value="automations"]','automations'], ['#cf_default_tab option[value="all-traces"]','allTraces']]) {
+      const node = root.querySelector(selector), text = this._label(key);
+      if (node && node.textContent !== text) node.textContent = text;
+    }
   }
   _syncOptions() {
     const tab = this.shadowRoot.querySelector('#cf_default_tab');
@@ -4906,7 +4950,7 @@ class HaTraceViewerEditor extends HTMLElement {
     const selected = this._config.automation || '';
     const values = Object.entries(this._hass?.states || {}).filter(([id]) => id.startsWith('automation.'));
     if (selected && !values.some(([id]) => id === selected)) values.push([selected, {attributes:{friendly_name:selected}}]);
-    const options = `<option value="">${this._hass?.language?.startsWith('pl') ? 'Wszystkie' : 'All'}</option>` + values.map(([id, state]) => `<option value="${_esc(id)}">${_esc(state.attributes?.friendly_name || id)}</option>`).join('');
+    const options = `<option value="">${_esc(this._label('all'))}</option>` + values.map(([id, state]) => `<option value="${_esc(id)}">${_esc(state.attributes?.friendly_name || id)}</option>`).join('');
     if (auto.innerHTML !== options) auto.innerHTML = options;
     auto.value = selected;
   }
@@ -4937,9 +4981,9 @@ class HaTraceViewerEditor extends HTMLElement {
               <input type="text" id="cf_title" value="${_esc(value)}"
                 style="width:100%;padding:8px 12px;border:1px solid var(--divider-color,#e2e8f0);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1e293b);font-size:14px;box-sizing:border-box;">
             </div>
-      <label for="cf_default_tab">Default view</label>
-      <select id="cf_default_tab"><option value="">Saved preference</option><option value="automations">Automations</option><option value="all-traces">All traces</option></select>
-      <label for="cf_automation">Automation</label><select id="cf_automation"></select>
+      <label for="cf_default_tab">${_esc(this._label('defaultTab'))}</label>
+      <select id="cf_default_tab"><option value="">${_esc(this._label('saved'))}</option><option value="automations">${_esc(this._label('automations'))}</option><option value="all-traces">${_esc(this._label('allTraces'))}</option></select>
+      <label for="cf_automation">${_esc(this._label('automation'))}</label><select id="cf_automation"></select>
     `;
         this._syncOptions();
         for (const [id, key] of [['cf_default_tab','default_tab'], ['cf_automation','automation']]) this.shadowRoot.getElementById(id).addEventListener('change', e => {
@@ -4958,4 +5002,6 @@ if (!customElements.get('ha-trace-viewer-editor')) { customElements.define('ha-t
 })();
 
 window.customCards = window.customCards || [];
-window.customCards.push({ type: 'ha-trace-viewer', name: 'HA Trace Viewer', description: 'Automation trace viewer for Home Assistant' });
+if (!window.customCards.some(c => c && c.type === 'ha-trace-viewer')) {
+  window.customCards.push({ type: 'ha-trace-viewer', name: 'HA Trace Viewer', description: 'Automation trace viewer for Home Assistant' });
+}

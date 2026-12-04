@@ -52,7 +52,9 @@ history independently of the active filters. It does not imply that Home
 Assistant retained every execution. You can also select two runs manually.
 
 New and completed runs update the open card while preserving the selected
-comparison, focus and position. On narrow screens each run has a full-width
+comparison, focus and position. When many automations run at once, the card
+waits until triggers settle for 1.5 seconds (never more than 5 seconds) and then
+reads the trace list once. On narrow screens each run has a full-width
 timeline. The two timelines show recorded execution points on a shared elapsed-time axis.
 Matching paths and repeated-point ordinals line up across both runs. The first
 confirmed difference is outlined, with the conclusion above the point list.
@@ -79,9 +81,9 @@ criterion and return focus to its control.
 |---|---|
 | ![Traces, light theme](docs/screenshots/card-traces-light-4.3.0.jpg) | ![Traces, dark theme](docs/screenshots/card-traces-dark-4.3.0.jpg) |
 
-*Version 4.3.0 with harmless test automations in a real Home Assistant instance:
-automation selection, run statistics and preserved detail tabs. Dark mode follows
-your Home Assistant theme. No household trace is shown.*
+*Harmless test automations in a real Home Assistant instance: automation
+selection, run statistics and detail tabs. Dark mode follows your Home Assistant
+theme. No household trace is shown.*
 
 ![Comparison of two synthetic runs at 390 px](docs/screenshots/card-comparison-synthetic-5.3.png)
 

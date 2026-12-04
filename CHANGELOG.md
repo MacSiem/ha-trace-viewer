@@ -1,4 +1,13 @@
-## 5.3.0
+## 5.3.1 (Unreleased)
+
+- Show the visual editor's opening-view and automation labels in Polish when Home Assistant (or the card) uses Polish.
+- Batch run updates in busy homes: the card reads new traces after triggers settle for 1.5 seconds (at most 5 seconds later), with one read at a time and the newest list always shown.
+- Keep detail tab labels inside their tabs on phones; the tab strip stays on one line and scrolls sideways.
+- Wrap long button and link labels between words instead of splitting words on narrow screens.
+- Check the theme brightness only when the Home Assistant theme changes, not on every state update.
+- Register the card in the card picker only once, even if the script is loaded twice.
+
+## 5.3.0 (2026-12-01)
 
 - Update new and completed runs in the open card while preserving the selected comparison, focus and position.
 - Give narrow comparisons full-width run timelines, a shared elapsed scale and an outlined first difference; collapse unchanged points.
