@@ -1,4 +1,4 @@
-## 5.3.1 (Unreleased)
+## 5.3.1 (2026-12-05)
 
 - Show the visual editor's opening-view and automation labels in Polish when Home Assistant (or the card) uses Polish.
 - Batch run updates in busy homes: the card reads new traces after triggers settle for 1.5 seconds (at most 5 seconds later), with one read at a time and the newest list always shown.
