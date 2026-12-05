@@ -1,4 +1,4 @@
-/* HA Tools split — ha-trace-viewer v5.3.1 — single-tool standalone repo */
+/* HA Tools split — ha-trace-viewer v5.3.1 (2026-12-05) — single-tool standalone repo */
 (function() {
 'use strict';
 
