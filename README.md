@@ -1,6 +1,6 @@
 # HA Trace Viewer
 
-![Preview](banner.png)
+![Trace Viewer — automation and script traces](banner.png)
 
 Browse, inspect and export Home Assistant automation traces from a Lovelace
 card — with success/error stats, a step-by-step timeline and JSON/CSV export.
