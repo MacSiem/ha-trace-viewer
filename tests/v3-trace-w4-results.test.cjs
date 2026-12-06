@@ -107,7 +107,7 @@ for (const language of ['en', 'pl']) {
   test(`${language}: persisted raw unknown outcomes, result groups and filters keep history`, async t => {
     const rows = [raw('old', { script_execution: null }), raw('running', { state: 'running', script_execution: null, timestamp: { start, finish: null } }), raw('aborted', { script_execution: 'aborted' }), raw('ok')];
     const { card, dom } = setup(t, language, []);
-    dom.window.localStorage.setItem('ha-tools-trace-viewer-stored', JSON.stringify(rows));
+    dom.window.localStorage.setItem('ha-tools-tv:v2:admin:stored', JSON.stringify(rows));
     dom.window.localStorage.setItem('ha-tools-settings', JSON.stringify({ 'trace-viewer.traceFilterResult': 'unknown' }));
     card._restoreSettings(); card.viewMode = 'all-traces';
     await card.updateAutomationData();
@@ -130,7 +130,7 @@ for (const language of ['en', 'pl']) {
     assert.equal(card._filteredFlat().length, 0);
     card.traceFilterResult = 'all'; card.groupBy = 'result'; card.render();
     assert.match(card.shadowRoot.querySelector('.list').textContent, new RegExp(labels.unconfirmed.slice(2)));
-    assert.equal(JSON.parse(dom.window.localStorage.getItem('ha-tools-trace-viewer-stored')).length, rows.length);
+    assert.equal(JSON.parse(dom.window.localStorage.getItem('ha-tools-tv:v2:admin:stored')).length, rows.length);
     assert.equal(card._rawAutomations[0].status, 'running'); // enabled automation semantics
   });
 }

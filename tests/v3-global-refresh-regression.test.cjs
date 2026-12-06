@@ -22,7 +22,7 @@ for(const olderError of [false,true])test(`global refresh preserves newer retain
   assert.equal(f.card._fetchError,null,'older failure cannot replace a newer confirmed result');
   assert.equal(f.card._allFlatTraces.find(row=>row.id==='r').status,'success');
   assert.equal(f.card._storedTraces['a::r'].state,'stopped');
-  assert.equal(JSON.parse(f.dom.window.localStorage.getItem('ha-tools-trace-viewer-stored')).find(row=>row.item_id==='a'&&row.run_id==='r').state,'stopped');
+  assert.equal(JSON.parse(f.dom.window.localStorage.getItem('ha-tools-tv:v2:admin:stored')).find(row=>row.item_id==='a'&&row.run_id==='r').state,'stopped');
   assert.ok(f.card.shadowRoot.querySelector('.tr-item.s-success[data-trace="r"]'),'visible row must retain completed status');
  }finally{f.close();}
 });

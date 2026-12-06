@@ -1,4 +1,4 @@
-/* HA Tools split — ha-trace-viewer v5.3.1 (2026-12-05) — single-tool standalone repo */
+/* HA Tools split — ha-trace-viewer v5.3.2 (2026-12-06) — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -1269,6 +1269,7 @@ return AA_TRACE_CONTRACT;
 const tvTraceContract = createHAToolsTraceContract();
 
 // Component-local persistence retains this card's existing localStorage keys.
+const TV_CACHE = { VERSION: 'v2', PREFIX: 'ha-tools-tv:', TOTAL_BYTES: 2 * 1024 * 1024, ENTRY_BYTES: 256 * 1024, LEGACY: ['ha-tools-trace-viewer-stored', 'ha-tools-trace-viewer-details'], legacyCleared: false };
 const haToolsPersistence = { _cache: {}, _hass: null, setHass(h) { this._hass = h; }, async save(k, d) { try { localStorage.setItem('ha-trace-viewer-' + k, JSON.stringify(d)); } catch(e) { console.debug('[ha-trace-viewer] caught:', e); } }, async load(k) { try { const r = localStorage.getItem('ha-trace-viewer-' + k); return r ? JSON.parse(r) : null; } catch(e) { return null; } }, loadSync(k) { try { const r = localStorage.getItem('ha-trace-viewer-' + k); return r ? JSON.parse(r) : null; } catch(e) { return null; } } };
 
 // -- HA Tools Escape helper (fallback) --
@@ -2048,53 +2049,97 @@ class HATraceViewer extends HTMLElement {
 
   // ============================================================
 
-  _loadStoredTraces() {
+  // Trace cache in localStorage. Bounded, per HA user, versioned.
+  // Budget: localStorage is shared by the whole HA frontend and other cards
+  // (typically 5 M UTF-16 units per origin), so this card takes at most 2 MiB
+  // in total (1 MiB run list + 1 MiB details, counted as key+value UTF-16
+  // bytes). A single cached entry may not exceed 256 KiB, so one huge trace
+  // cannot push out the rest. Only data cached before is stored; no new fields.
+  _cacheKey(name) {
+    const uid = this._hass?.user?.id;
+    if (!uid || typeof uid !== 'string') return null;
+    return TV_CACHE.PREFIX + TV_CACHE.VERSION + ':' + encodeURIComponent(uid) + ':' + name;
+  }
+
+  _cacheBytes(key, text) { return (key.length + text.length) * 2; }
+
+  // Old (pre-5.3.2) keys were shared by every HA user of the browser and could
+  // not be attributed to one, so they are removed once instead of migrated.
+  _clearLegacyCache() {
+    if (TV_CACHE.legacyCleared) return;
+    TV_CACHE.legacyCleared = true;
+    try { for (const k of TV_CACHE.LEGACY) localStorage.removeItem(k); } catch {}
+  }
+
+  // items: oldest first. Writes the newest items that fit in the byte budget and
+  // returns the kept items. Quota errors evict the oldest quarter and retry once;
+  // a second failure switches the cache off for this page (silently).
+  _writeCacheBucket(name, items, build, budget) {
+    const key = this._cacheKey(name);
+    if (!key || this._cacheOff) return items;
+    let list = items.filter(it => this._cacheBytes(key, build([it])) <= TV_CACHE.ENTRY_BYTES);
+    let text = build(list);
+    while (list.length && this._cacheBytes(key, text) > budget) {
+      const ratio = budget / this._cacheBytes(key, text);
+      const drop = Math.max(1, Math.ceil(list.length * (1 - ratio)));
+      list = list.slice(drop);
+      text = build(list);
+    }
     try {
-      const d = localStorage.getItem('ha-tools-trace-viewer-stored');
-      if (d) {
-        const parsed = JSON.parse(d);
-        const map = {};
-        for (const t of parsed) { map[t.item_id + '::' + t.run_id] = t; }
-        return map;
+      localStorage.setItem(key, text);
+    } catch {
+      try {
+        list = list.slice(Math.max(1, Math.ceil(list.length / 4)));
+        localStorage.setItem(key, build(list));
+      } catch {
+        this._cacheOff = true;
+        return items;
       }
-    } catch {}
-    return {};
+    }
+    return list;
+  }
+
+  _readCacheBucket(name) {
+    this._clearLegacyCache();
+    const key = this._cacheKey(name);
+    if (!key) return null;
+    try { const d = localStorage.getItem(key); return d ? JSON.parse(d) : null; } catch { return null; }
+  }
+
+  _loadStoredTraces() {
+    const parsed = this._readCacheBucket('stored');
+    const map = {};
+    if (Array.isArray(parsed)) {
+      for (const t of parsed) { if (t && t.item_id != null) map[t.item_id + '::' + t.run_id] = t; }
+    }
+    return map;
   }
 
   _saveStoredTraces() {
-    try {
-      const arr = Object.values(this._storedTraces);
-      arr.sort((a, b) => {
-        const ta = a.timestamp?.start || '';
-        const tb = b.timestamp?.start || '';
-        return tb.localeCompare(ta);
-      });
-      const trimmed = arr.slice(0, 2000);
-      localStorage.setItem('ha-tools-trace-viewer-stored', JSON.stringify(trimmed));
-    } catch (e) {
-      console.warn('[Trace Viewer] Could not save traces:', e);
-    }
+    // Oldest run first (by the run's own start time); newest 2000 at most.
+    const arr = Object.values(this._storedTraces);
+    arr.sort((a, b) => (a.timestamp?.start || '').localeCompare(b.timestamp?.start || ''));
+    this._writeCacheBucket('stored', arr.slice(-2000), l => JSON.stringify(l.slice().reverse()), TV_CACHE.TOTAL_BYTES / 2);
   }
 
   _loadStoredDetails() {
-    try {
-      const d = localStorage.getItem('ha-tools-trace-viewer-details');
-      return d ? JSON.parse(d) : {};
-    } catch {}
-    return {};
+    const parsed = this._readCacheBucket('details');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  }
+
+  // Mark a cached detail as most recently used (object key order = recency).
+  _touchStoredDetail(k) {
+    if (!(k in this._storedDetails)) return;
+    const v = this._storedDetails[k];
+    delete this._storedDetails[k];
+    this._storedDetails[k] = v;
   }
 
   _saveStoredDetails() {
-    try {
-      const keys = Object.keys(this._storedDetails);
-      if (keys.length > 200) {
-        const sorted = keys.sort();
-        sorted.slice(0, keys.length - 200).forEach(k => delete this._storedDetails[k]);
-      }
-      localStorage.setItem('ha-tools-trace-viewer-details', JSON.stringify(this._storedDetails));
-    } catch (e) {
-      console.warn('[Trace Viewer] Could not save details:', e);
-    }
+    const entries = Object.entries(this._storedDetails).slice(-200);
+    const kept = this._writeCacheBucket('details', entries, l => JSON.stringify(Object.fromEntries(l)), TV_CACHE.TOTAL_BYTES / 2);
+    const keep = new Set(kept.map(e => e[0]));
+    for (const k of Object.keys(this._storedDetails)) { if (!keep.has(k)) delete this._storedDetails[k]; }
   }
 
   _mergeAndStoreTraces(liveTraces) {
@@ -2800,6 +2845,7 @@ class HATraceViewer extends HTMLElement {
       // Try loading from stored details
       const storedKey = trace.item_id + '::' + trace.id;
       if (this._storedDetails[storedKey]) {
+        this._touchStoredDetail(storedKey);
         this.traceDetail = this._buildDetail(trace, this._storedDetails[storedKey]);
         this._comparisonDetailSourceEpoch = null; // Browser cache cannot establish current source identity.
       } else {

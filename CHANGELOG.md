@@ -1,3 +1,10 @@
+## 5.3.2 (unreleased)
+
+- Limit the saved trace cache in the browser to about 2 MB, with a size cap per saved run, and drop the oldest data first when space runs out.
+- Keep the saved trace cache separate for each Home Assistant user, so users who share a browser no longer see each other's cached runs.
+- When the browser's storage is full, free space and retry once; if saving still fails, the card keeps working without the cache and no longer writes to the console.
+- Remove the old shared cache entries once; saved history is rebuilt from Home Assistant's own traces.
+
 ## 5.3.1 (2026-12-05)
 
 - Show the visual editor's opening-view and automation labels in Polish when Home Assistant (or the card) uses Polish.

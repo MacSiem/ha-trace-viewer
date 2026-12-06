@@ -255,12 +255,14 @@ function testUserControlledValuesAreHtmlEscaped() {
 function testSavedCountMatchesDataThatSurvivesReload() {
   const HATraceViewer = loadViewerClass();
   const viewer = new HATraceViewer();
+  viewer._hass = { user: { id: 'qa', is_admin: true } };
   const traces = Array.from({ length: 2001 }, (_, i) => ({
     item_id: 'qa_automation', run_id: String(i),
     timestamp: { start: new Date(Date.UTC(2026, 8, 30, 0, 0, i)).toISOString() },
   }));
   viewer._mergeAndStoreTraces(traces);
   const reloaded = new HATraceViewer();
+  reloaded._hass = viewer._hass;
   reloaded._storedTraces = reloaded._loadStoredTraces();
   assert.strictEqual(Object.keys(reloaded._storedTraces).length, 2000);
   assert.strictEqual(viewer._getStoredTraceCount(), reloaded._getStoredTraceCount(),
@@ -271,6 +273,7 @@ function testFailedSaveDoesNotClaimAdditionalSavedTraces() {
   const saveOptions = {};
   const HATraceViewer = loadViewerClass(saveOptions);
   const viewer = new HATraceViewer();
+  viewer._hass = { user: { id: 'qa', is_admin: true } };
   viewer._mergeAndStoreTraces([{ item_id: 'qa', run_id: 'saved', timestamp: { start: '2026-09-30T00:00:00Z' } }]);
   saveOptions.failSave = true;
   viewer._mergeAndStoreTraces([{ item_id: 'qa', run_id: 'unsaved', timestamp: { start: '2026-09-30T00:01:00Z' } }]);
