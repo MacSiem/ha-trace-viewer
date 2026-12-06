@@ -1,4 +1,4 @@
-## 5.3.2 (unreleased)
+## 5.3.2 (2026-12-06)
 
 - Limit the saved trace cache in the browser to about 2 MB, with a size cap per saved run, and drop the oldest data first when space runs out.
 - Keep the saved trace cache separate for each Home Assistant user, so users who share a browser no longer see each other's cached runs.
