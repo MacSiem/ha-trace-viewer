@@ -1,3 +1,14 @@
+## 5.4.0 (2026-12-07)
+
+- New card sizes: `variant: button`, `tile` or `compact` shows a small card with how many automations ran in the last 24 hours and the latest one, or, with `automation:` set, that automation's last run. A tap opens the full Trace Viewer in a dialog with the same settings; tap, hold and double tap can instead open entity details or another view.
+- The small sizes read Home Assistant's automation states only: no trace reads, no polling, the same for administrators and household members. They work right after installation, also when Home Assistant connects after the card appears, and change their text in place without redrawing.
+- Without `variant` (or with `variant: full`) the card looks and sizes exactly as before. `compact: true` was never a Trace Viewer option and keeps the full card. Size options are checked only when `variant` is set, so no existing configuration becomes an error.
+- Trace steps are named after their alias in the automation, or after the step type (for example "Action light.turn_on · light.hall", "Delay 5 s", "Condition time") instead of the raw path. Steps keep execution order, with nested steps after their parent.
+- The visual editor sets the size, style and tap actions on Home Assistant's own form.
+- Dates and times reuse one formatter while the Home Assistant profile stays the same, instead of building new ones on every update.
+- Card sizes come from the shared HA Tools card layout 1.0.3; CI checks that every embedded shared module matches its reviewed source.
+- The card picker shows the name Trace Viewer with a documentation link, and the browser console shows the loaded version.
+
 ## 5.3.2 (2026-12-06)
 
 - Limit the saved trace cache in the browser to about 2 MB, with a size cap per saved run, and drop the oldest data first when space runs out.

@@ -1,0 +1,57 @@
+{
+  "version": "5.4.0",
+  "synthetic": true,
+  "runtime_source_commit": "53bd2e0",
+  "runtime_note": "Captured JavaScript differs from the 5.4.0 release only by the version comment on line 1.",
+  "capture_date": "2026-12-07",
+  "browser": "Chrome via Playwright; device scale factor 2 at 390 px, 1 at 1280 px",
+  "surface": "Isolated test Home Assistant 2026.12.0 container; dashboard and resource removed after capture",
+  "data": "Four synthetic test automations with event, condition, delay, if and variables steps. No household trace or private data.",
+  "capture": "Direct browser pixels, cropped to the card area and quantised with pngquant; no compositing.",
+  "files": [
+    {
+      "file": "card-sizes-5.4-light-1280.png",
+      "bytes": 7315,
+      "sha256": "aa3772d750d8f36721344e799ad9bda409bbb576d5ea163a798234f6f94d7515",
+      "width": 990,
+      "height": 180,
+      "format": "PNG",
+      "theme": "light",
+      "viewport_width": 1280,
+      "subject": "Button, tile and compact sizes"
+    },
+    {
+      "file": "card-sizes-5.4-dark-390.png",
+      "bytes": 14806,
+      "sha256": "a0f89554df97358fd97c4ae714a34ba41b84341b9ad119f2f2d010c10ee29aec",
+      "width": 780,
+      "height": 620,
+      "format": "PNG",
+      "theme": "dark",
+      "viewport_width": 390,
+      "subject": "Button, tile and compact sizes"
+    },
+    {
+      "file": "card-steps-5.4-light-1280.png",
+      "bytes": 13642,
+      "sha256": "06d0ab00d902d8205b6212acff34101e4c01476e30d026ac7b18aa7dc3bcacfa",
+      "width": 500,
+      "height": 760,
+      "format": "PNG",
+      "theme": "light",
+      "viewport_width": 1280,
+      "subject": "Trace detail step names"
+    },
+    {
+      "file": "card-steps-5.4-dark-1280.png",
+      "bytes": 13008,
+      "sha256": "39313d9c20d8c00f9b991f0d002e7ad9224ed8c3cf3f0e8b6b9b0a9991f630cd",
+      "width": 500,
+      "height": 760,
+      "format": "PNG",
+      "theme": "dark",
+      "viewport_width": 1280,
+      "subject": "Trace detail step names"
+    }
+  ]
+}

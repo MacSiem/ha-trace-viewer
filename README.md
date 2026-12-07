@@ -44,6 +44,41 @@ automations need an `id` for traces. See the
 | Trace detail timeline + flow view | Exporting traces to JSON / CSV |
 | View preferences remembered | Raising `stored_traces` for more history |
 
+## Card sizes
+
+The full card stays the default. Since 5.4.0 a small size fits Sections
+dashboards and phones:
+
+```yaml
+type: custom:ha-trace-viewer
+variant: tile          # button | tile | compact | full (default)
+```
+
+- **button** and **tile** (6 columns × 1 row) and **compact** (12 columns,
+  automatic height) show how many automations ran in the last 24 hours and the
+  latest one. With `automation: automation.example` they show that
+  automation's last run instead.
+- A tap opens the full Trace Viewer in a dialog with the same settings. Use
+  `tap_target: more-info` with `tap_entity`, or `tap_target: navigate` with
+  `navigation_path`, to open entity details or another view instead. Buttons
+  also take `hold_action` and `double_tap_action`.
+- `appearance` (`card`, `flat`, `pill`), `accent` (`state`, `theme`), `icon`,
+  `name`, `show_icon`, `show_name` and `show_state` style the small card.
+- Small sizes read Home Assistant's automation states only. They make no trace
+  requests and never poll, so household members see the same numbers; trace
+  details in the dialog remain available only to administrators.
+- Without `variant` (or with `variant: full`) the card looks and sizes exactly
+  as before. `compact: true` was never a Trace Viewer option and keeps the full
+  card. Size options are checked only when `variant` is set.
+
+The visual editor offers the same choices.
+
+![Small Trace Viewer sizes: button, tile and compact, light theme at 1280 px](docs/screenshots/card-sizes-5.4-light-1280.png)
+
+![Small Trace Viewer sizes in the dark theme at 390 px](docs/screenshots/card-sizes-5.4-dark-390.png)
+
+*Synthetic automations on a separate test Home Assistant; no household data.*
+
 ## Comparing retained runs
 
 Open a run and choose **Compare with previous retained run** to compare it with
@@ -79,11 +114,12 @@ criterion and return focus to its control.
 
 | Light | Dark |
 |---|---|
-| ![Traces, light theme](docs/screenshots/card-traces-light-4.3.0.jpg) | ![Traces, dark theme](docs/screenshots/card-traces-dark-4.3.0.jpg) |
+| ![Trace steps named from the automation, light theme](docs/screenshots/card-steps-5.4-light-1280.png) | ![Trace steps named from the automation, dark theme](docs/screenshots/card-steps-5.4-dark-1280.png) |
 
-*Harmless test automations in a real Home Assistant instance: automation
-selection, run statistics and detail tabs. Dark mode follows your Home Assistant
-theme. No household trace is shown.*
+*Harmless synthetic automations in a test Home Assistant instance. Steps use the
+automation's aliases and readable descriptions instead of raw paths such as
+`action/2/if`. Dark mode follows your Home Assistant theme. No household trace
+is shown.*
 
 ![Comparison of two synthetic runs at 390 px](docs/screenshots/card-comparison-synthetic-5.3.png)
 
@@ -97,11 +133,11 @@ the expandable source and limits explain what can be concluded.*
 
 1. In HACS, search **Trace Viewer** in the **Dashboard** category.
 2. Download it and reload Home Assistant in your browser.
-3. Edit your dashboard and add the **HA Trace Viewer** card.
+3. Edit your dashboard and add the **Trace Viewer** card.
 
 The repository `MacSiem/ha-trace-viewer` is listed in the HACS default
-plugin catalogue. The visual card editor can select the opening tab and an
-automation; leave automation empty to show all automations.
+plugin catalogue. The visual card editor can select the opening tab, an
+automation and the card size; leave automation empty to show all automations.
 
 ## Quick start
 
@@ -115,7 +151,10 @@ That's it — no options are required.
 
 - **By Automation / All Traces views** with time-range, status and text filters.
 - **Trace detail** — timeline of triggers / conditions / actions, raw JSON,
-  config and related entities.
+  config and related entities. Steps are named after their alias in the
+  automation, or after the step type (for example "Action light.turn_on ·
+  light.hall", "Delay 5 s"), in execution order.
+- **Card sizes** — button, tile and compact cards that open the full viewer.
 - **Multi-select + export** — review selected traces or automations as JSON or CSV,
   with explicit source limits and a preview of the exact file.
 - **Local saving** — keep important traces in browser storage beyond HA's
