@@ -64,6 +64,7 @@ test('a config valid before 5.4.0 never becomes an error; layout keys are checke
     assert.deepEqual(plain(card.getGridOptions()),{columns:12,min_columns:6});
     assert.throws(()=>card.setConfig({variant:'huge'}),/variant/);
     assert.throws(()=>card.setConfig({variant:'tile',appearance:'round'}),/appearance/);
+    assert.doesNotThrow(()=>card.setConfig({variant:'tile',show_support:'no'}),'show_support existed before 5.4.0 and stays lenient');
   }finally{e.close();}
 });
 

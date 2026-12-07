@@ -2665,7 +2665,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
 // before 5.4.0 never becomes an error: layout keys are checked only with `variant`.
 const TV_CARD_LAYOUT = createCardLayoutV1();
 const TV_LAYOUT_SPEC = {
-  lenientKeys: ['title'],
+  lenientKeys: ['title', 'show_support'],
   // Content-driven height: no rows, as before 5.4.0.
   fullGrid: { columns: 12, min_columns: 6 }, fullCardSize: 10, compactCardSize: 3,
   // Trace Viewer never read `compact: true`: such cards keep the full card and
