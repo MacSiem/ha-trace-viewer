@@ -67,22 +67,45 @@ function createFormatUi(language = 'en', timeZone = 'UTC', preferences = {}) {
   return {timeZone, key, clock, date, pointLabel, chartLabels, number:(value, options)=>options ? new Intl.NumberFormat(language, options).format(value) : numbers.format(value), count, dateTime, range, periodMarkup, capturePeriods, restorePeriods};
 }
 // Presentation follows the HA profile; measurement and tariff calendars remain separate.
-createFormatUi.forHass = hass => {
-  const locale = hass?.locale || {};
-  const systemLanguage = typeof navigator !== 'undefined' ? navigator.language : undefined;
-  const language = locale.language || hass?.language || systemLanguage || 'en';
-  const validZone = value => {
-    if (typeof value !== 'string' || !(value === 'UTC' || value.includes('/')) || /^[+-]/.test(value)) return null;
-    try { new Intl.DateTimeFormat('en', {timeZone:value}).format(0); return value; } catch (_) { return null; }
+// Building a formatter costs several Intl objects and HA sets `hass` many times a
+// second, so forHass reuses the result while the inputs that decide it are
+// unchanged: HA locale, HA language, server time zone, navigator.language and the
+// device's default Intl locale and time zone (ha-tools-shared memo, as in Data
+// Exporter 4.5.0). Callers must treat the result as read-only.
+createFormatUi.forHass = (() => {
+  const cache = new Map(), limit = 16;
+  const build = hass => {
+    const locale = hass?.locale || {};
+    const systemLanguage = typeof navigator !== 'undefined' ? navigator.language : undefined;
+    const language = locale.language || hass?.language || systemLanguage || 'en';
+    const validZone = value => {
+      if (typeof value !== 'string' || !(value === 'UTC' || value.includes('/')) || /^[+-]/.test(value)) return null;
+      try { new Intl.DateTimeFormat('en', {timeZone:value}).format(0); return value; } catch (_) { return null; }
+    };
+    let systemZone;
+    try { systemZone = validZone(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch (_) {}
+    const serverZone = validZone(hass?.config?.time_zone);
+    const timeZone = (locale.time_zone === 'server' ? serverZone : systemZone) || serverZone || 'UTC';
+    const clockLanguage = locale.time_format === 'system' ? systemLanguage || language : language;
+    const hourCycle = locale.time_format === '12' ? 'h12' : locale.time_format === '24' ? 'h23'
+      : new Intl.DateTimeFormat(clockLanguage, {hour:'numeric'}).resolvedOptions().hourCycle;
+    return createFormatUi(language, timeZone, {hourCycle, dateLanguage:locale.date_format === 'system' ? systemLanguage || language : language});
   };
-  let systemZone;
-  try { systemZone = validZone(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch (_) {}
-  const serverZone = validZone(hass?.config?.time_zone);
-  const timeZone = (locale.time_zone === 'server' ? serverZone : systemZone) || serverZone || 'UTC';
-  const clockLanguage = locale.time_format === 'system' ? systemLanguage || language : language;
-  const hourCycle = locale.time_format === '12' ? 'h12' : locale.time_format === '24' ? 'h23'
-    : new Intl.DateTimeFormat(clockLanguage, {hour:'numeric'}).resolvedOptions().hourCycle;
-  return createFormatUi(language, timeZone, {hourCycle, dateLanguage:locale.date_format === 'system' ? systemLanguage || language : language});
-};
+  const device = () => {
+    try { const r = Intl.DateTimeFormat().resolvedOptions(); return [r.locale ?? null, r.timeZone ?? null]; } catch (_) { return [null, null]; }
+  };
+  const forHass = hass => {
+    const key = JSON.stringify([hass?.locale ?? null, hass?.language ?? null, hass?.config?.time_zone ?? null,
+      typeof navigator !== 'undefined' ? navigator.language ?? null : null, ...device()]);
+    let format = cache.get(key);
+    if (format) { cache.delete(key); cache.set(key, format); return format; }
+    format = build(hass);
+    cache.set(key, format);
+    if (cache.size > limit) cache.delete(cache.keys().next().value);
+    return format;
+  };
+  forHass.clear = () => cache.clear();
+  return forHass;
+})();
 // Node tests use the canonical factory; vendored cards keep it local.
 if (typeof module !== 'undefined') module.exports = {createFormatUi};
