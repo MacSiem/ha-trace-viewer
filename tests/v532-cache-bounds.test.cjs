@@ -12,6 +12,7 @@ function setup(t,uid='user-a'){
   const logs=[];
   for(const m of ['log','info','debug','warn','error'])w.console[m]=(...a)=>logs.push([m,a]);
   w.eval(SOURCE);
+  logs.length=0;// 5.4.0: the one load banner is not cache output
   t.after(()=>w.close());
   const card=w.document.createElement('ha-trace-viewer');
   card._hass={language:'en',user:{id:uid,is_admin:true},callWS:async()=>[]};

@@ -35,6 +35,12 @@ jobs:
             fi
           done
           echo "a11y check done"
+      - name: Vendored shared modules match their reviewed sources
+        run: |
+          node scripts/sync-card-layout.cjs --check
+          node scripts/sync-presentation-vendors.cjs --check
+          node scripts/sync-export-vendors.cjs --check
+          node scripts/sync-trace-contract.cjs --check
       - name: Runtime smoke (jsdom render)
         run: |
           npm ci >/dev/null 2>&1

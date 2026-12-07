@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "sources": {
+    "ha-tools-card-layout.js": {
+      "sha256": "23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5",
+      "supplied_from": "ha-tools-shared/shared/ha-tools-card-layout.js@d057bff (1.0.3)",
+      "local_extension": "None: exact canonical module (button, tile and compact sizes, full-card dialog, ha-form editor schema)."
+    }
+  },
+  "runtime_normalization": {
+    "ha-tools-card-layout.js": "Exact canonical factory; omit only the trailing Node test export comment and statement."
+  }
+}

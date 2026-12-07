@@ -5,7 +5,7 @@
   "scripts": {
     "test:smoke": "node .github/smoke.cjs",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs && node tests/test-trace-viewer-regression.js",
-    "check:vendors": "node scripts/sync-trace-contract.cjs && node scripts/sync-export-vendors.cjs && node scripts/sync-presentation-vendors.cjs"
+    "check:vendors": "node scripts/sync-trace-contract.cjs --check && node scripts/sync-export-vendors.cjs --check && node scripts/sync-presentation-vendors.cjs --check && node scripts/sync-card-layout.cjs --check"
   },
   "devDependencies": {
     "jsdom": "24.1.3"
