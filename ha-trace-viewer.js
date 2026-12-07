@@ -2883,6 +2883,95 @@ class HATraceViewer extends HTMLElement {
 
   // ============================================================
 
+  // 5.4.0: readable step names. A trace path such as action/0/then/1 points into
+  // the automation's own configuration (triggers/conditions/actions, or the older
+  // trigger/condition/action keys). The step's alias wins; without one a short
+  // description of the step type is shown instead of the raw path.
+  _compareStepKeys(a, b, traceSteps) {
+    const order = ['trigger', 'condition', 'action'];
+    const pa = String(a).split('/'), pb = String(b).split('/');
+    const ca = order.indexOf(pa[0]), cb = order.indexOf(pb[0]);
+    if (ca !== cb) return (ca < 0 ? 99 : ca) - (cb < 0 ? 99 : cb);
+    const ta = Date.parse(traceSteps?.[a]?.[0]?.timestamp), tb = Date.parse(traceSteps?.[b]?.[0]?.timestamp);
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta - tb;
+    for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+      if (pa[i] === pb[i]) continue;
+      const na = /^\d+$/.test(pa[i]), nb = /^\d+$/.test(pb[i]);
+      if (na && nb) return Number(pa[i]) - Number(pb[i]);
+      if (na !== nb) return na ? -1 : 1;
+      return pa[i] < pb[i] ? -1 : 1;
+    }
+    return pa.length - pb.length;
+  }
+
+  _stepConfig(config, path) {
+    try {
+      const parts = String(path).split('/');
+      const roots = { trigger: ['triggers', 'trigger'], condition: ['conditions', 'condition'], action: ['actions', 'action'] }[parts[0]];
+      if (!roots || !config || typeof config !== 'object') return null;
+      let cur = config[roots[0]] !== undefined ? config[roots[0]] : config[roots[1]];
+      for (const seg of parts.slice(1)) {
+        if (cur == null || typeof cur !== 'object') return null;
+        if (/^\d+$/.test(seg)) {
+          // A single step may be written without a list; index 0 is that step.
+          if (Array.isArray(cur)) cur = cur[Number(seg)];
+          else if (seg !== '0') return null;
+        } else if (!Array.isArray(cur)) {
+          const alt = seg.endsWith('s') ? seg.slice(0, -1) : seg + 's';
+          cur = cur[seg] !== undefined ? cur[seg] : cur[alt];
+        }
+        // A named segment on a list (if/condition/0) refers to that list itself.
+      }
+      return cur && typeof cur === 'object' && !Array.isArray(cur) ? cur : null;
+    } catch (_) { return null; }
+  }
+
+  _stepAlias(config, path) {
+    const step = this._stepConfig(config, path);
+    return step && typeof step.alias === 'string' && step.alias.trim() ? step.alias.trim() : null;
+  }
+
+  _stepLabel(config, path) {
+    const alias = this._stepAlias(config, path);
+    if (alias) return alias;
+    const step = this._stepConfig(config, path);
+    if (!step) return null;
+    const pl = this._lang === 'pl';
+    const L = (en, plText) => pl ? plText : en;
+    const text = value => typeof value === 'string' && value.trim() ? value.trim() : '';
+    const entity = (() => {
+      const pick = value => Array.isArray(value) ? (value.length === 1 ? value[0] : null) : value;
+      const id = pick(step.target?.entity_id) ?? pick(step.entity_id) ?? pick(step.data?.entity_id);
+      return typeof id === 'string' && id.trim() ? id.trim() : '';
+    })();
+    const withEntity = label => entity ? `${label} · ${entity}` : label;
+    const service = text(step.action) || text(step.service);
+    if (path.startsWith('condition') || (step.condition !== undefined && !service)) {
+      const kind = text(step.condition);
+      if (!kind) return null;
+      return withEntity(`${L('Condition', 'Warunek')} ${kind}`);
+    }
+    if (service) return withEntity(`${L('Action', 'Akcja')} ${service}`);
+    if (step.delay !== undefined) {
+      const d = step.delay;
+      const value = typeof d === 'number' ? `${d} s` : typeof d === 'string' ? d
+        : d && typeof d === 'object' ? ['days', 'hours', 'minutes', 'seconds', 'milliseconds'].filter(k => d[k] != null)
+          .map(k => `${d[k]} ${{ days: 'd', hours: 'h', minutes: 'min', seconds: 's', milliseconds: 'ms' }[k]}`).join(' ') : '';
+      return `${L('Delay', 'Opóźnienie')}${value ? ' ' + value : ''}`;
+    }
+    const kinds = [
+      ['wait_template', 'Wait for template', 'Czekaj na szablon'], ['wait_for_trigger', 'Wait for trigger', 'Czekaj na wyzwalacz'],
+      ['choose', 'Choose', 'Wybór'], ['if', 'If', 'Jeśli'], ['repeat', 'Repeat', 'Powtarzaj'], ['parallel', 'Parallel', 'Równolegle'],
+      ['sequence', 'Sequence', 'Sekwencja'], ['variables', 'Variables', 'Zmienne'], ['set_conversation_response', 'Response', 'Odpowiedź'],
+    ];
+    for (const [key, en, plText] of kinds) if (step[key] !== undefined) return L(en, plText);
+    if (step.stop !== undefined) return `${L('Stop', 'Zatrzymaj')}${text(step.stop) ? ': ' + text(step.stop) : ''}`;
+    if (step.event !== undefined) return `${L('Event', 'Zdarzenie')} ${text(step.event)}`.trim();
+    if (step.scene !== undefined) return `${L('Scene', 'Scena')} ${text(step.scene)}`.trim();
+    if (step.device_id !== undefined) return withEntity(`${L('Device action', 'Akcja urządzenia')}${text(step.type) ? ' ' + text(step.type) : ''}`);
+    return null;
+  }
+
   _buildDetail(trace, detail) {
     const steps = [];
     const changedVars = [];
@@ -2890,12 +2979,10 @@ class HATraceViewer extends HTMLElement {
     const traceSteps = detail.trace || {};
     const configData = detail.config || {};
 
-    // Sort trace steps
-    const order = ['trigger', 'condition', 'action'];
-    const keys = Object.keys(traceSteps).sort((a, b) => {
-      const [at, ai] = a.split('/'); const [bt, bi] = b.split('/');
-      return (order.indexOf(at) * 1000 + parseInt(ai || 0)) - (order.indexOf(bt) * 1000 + parseInt(bi || 0));
-    });
+    // Steps in execution order: trigger, conditions, actions; inside a section by
+    // the recorded start time, then by path with numbers compared as numbers
+    // (action/2 before action/10, action/0 before its nested action/0/then/0).
+    const keys = Object.keys(traceSteps).sort((a, b) => this._compareStepKeys(a, b, traceSteps));
 
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
@@ -2912,7 +2999,7 @@ class HATraceViewer extends HTMLElement {
       if (cat === 'trigger' && st.changed_variables?.trigger) {
         const trig = st.changed_variables.trigger;
         icon = '\u26A1';
-        description = trig.description || `${this._t('triggeredBy')} ${trig.platform || 'unknown'}`;
+        description = this._stepAlias(configData, key) || trig.description || `${this._t('triggeredBy')} ${trig.platform || 'unknown'}`;
         details = {};
         if (trig.entity_id) details.entity_id = trig.entity_id;
         if (trig.to_state?.state !== undefined) details.to = trig.to_state.state;
@@ -2931,17 +3018,18 @@ class HATraceViewer extends HTMLElement {
       } else if (cat === 'condition') {
         icon = '\u2753';
         const res = st.result;
+        const label = this._stepLabel(configData, key);
         if (res?.result === true || res?.result === false) {
-          description = `${this._t('testCondition')}: ${res.result ? '\u2714 true' : '\u274C false'}`;
+          description = `${label || this._t('testCondition')}: ${res.result ? '\u2714 true' : '\u274C false'}`;
           stepStatus = res.result ? 'success' : 'skipped';
         } else {
-          description = st.result?.alias || key;
+          description = label || st.result?.alias || key;
         }
         details = typeof st.result === 'object' ? st.result : {};
       } else if (cat === 'action') {
         icon = '\u25B6';
         const res = st.result;
-        description = res?.alias || `${this._t('performAction')}: ${key}`;
+        description = this._stepLabel(configData, key) || res?.alias || `${this._t('performAction')}: ${key}`;
         details = typeof res === 'object' ? { ...res } : {};
         delete details.alias;
 
