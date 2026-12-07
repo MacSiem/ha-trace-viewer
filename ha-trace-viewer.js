@@ -3698,9 +3698,15 @@ class HATraceViewer extends HTMLElement {
     const alias = this._stepAlias(config, path);
     if (alias) return alias;
     const step = this._stepConfig(config, path);
-    if (!step) return null;
     const pl = this._lang === 'pl';
     const L = (en, plText) => pl ? plText : en;
+    if (!step) {
+      // Core traces the condition list of if / repeat / choose as its own node
+      // (action/2/if, action/0/repeat/while); it has no step of its own.
+      const last = String(path).split('/').pop();
+      return ['if', 'while', 'until', 'conditions'].includes(last) && this._stepConfig(config, String(path).split('/').slice(0, -1).join('/') || path)
+        ? L('Check conditions', 'Sprawdzenie warunków') : null;
+    }
     const text = value => typeof value === 'string' && value.trim() ? value.trim() : '';
     const entity = (() => {
       const pick = value => Array.isArray(value) ? (value.length === 1 ? value[0] : null) : value;

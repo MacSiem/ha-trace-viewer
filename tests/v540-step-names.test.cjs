@@ -34,6 +34,8 @@ test('a step with an alias in YAML shows the alias; without one a readable type'
       'action/1':[{path:'action/1',timestamp:at(4),result:{}}],
       'action/2':[{path:'action/2',timestamp:at(5)}],
       'action/3':[{path:'action/3',timestamp:at(6)}],
+      'action/3/if':[{path:'action/3/if',timestamp:at(6)}],
+      'action/3/if/condition/0':[{path:'action/3/if/condition/0',timestamp:at(6)}],
       'action/3/then/0':[{path:'action/3/then/0',timestamp:at(7)}],
       'action/4':[{path:'action/4',timestamp:at(8)}],
       'action/5/choose/0/sequence/0':[{path:'action/5/choose/0/sequence/0',timestamp:at(10)}],
@@ -47,6 +49,9 @@ test('a step with an alias in YAML shows the alias; without one a readable type'
     assert.equal(byKey['action/1'],'Action notify.mobile_app');
     assert.equal(byKey['action/2'],'Delay 5 s');
     assert.equal(byKey['action/3'],'If');
+    assert.equal(byKey['action/3/if'],'Check conditions');
+    assert.equal(byKey['action/3/if/condition/0'],'Condition state \u00B7 input_boolean.guest');
+    assert.deepEqual([...steps.map(x=>x[0]).slice(6,9)],['action/3','action/3/if','action/3/if/condition/0']);
     assert.equal(byKey['action/3/then/0'],'Action scene.turn_on · scene.guest');
     assert.equal(byKey['action/4'],'Wait for template');
     assert.equal(byKey['action/5/choose/0/sequence/0'],'Fire done');
