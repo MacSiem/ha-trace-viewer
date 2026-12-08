@@ -1,3 +1,7 @@
+## 5.4.1 (2026-12-08)
+
+- Improve text fit on narrow button and tile cards; make the full summary available through the hover tooltip and accessible label.
+
 ## 5.4.0 (2026-12-07)
 
 - New card sizes: `variant: button`, `tile` or `compact` shows a small card with how many automations ran in the last 24 hours and the latest one, or, with `automation:` set, that automation's last run. A tap opens the full Trace Viewer in a dialog with the same settings; tap, hold and double tap can instead open entity details or another view.

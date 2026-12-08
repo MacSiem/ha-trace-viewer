@@ -244,3 +244,15 @@ test('drift in the vendored module fails the check',()=>{
     assert.throws(()=>execFileSync(process.execPath,[tmp+'/scripts/sync-card-layout.cjs','--check'],{encoding:'utf8',stdio:'pipe'}),/drift/);
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });
+
+test('narrow cards expose their complete summary and keep it current',()=>{
+  const e=env();try{
+    const card=e.make({variant:'tile',name:'A very long custom automation name'});
+    const target=card.shadowRoot.querySelector('[data-hat-open]');
+    assert.equal(target.title,target.getAttribute('aria-label'));
+    assert.match(target.title,/A very long custom automation name/);
+    card.hass=e.hass({states:{}});
+    assert.equal(target.title,target.getAttribute('aria-label'));
+    assert.match(target.title,/0 automations in 24 h/);
+  }finally{e.close();}
+});

@@ -1,4 +1,4 @@
-/* HA Tools split — ha-trace-viewer v5.4.0 (2026-12-07) — single-tool standalone repo */
+/* HA Tools split — ha-trace-viewer v5.4.1 (2026-12-08) — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -5931,7 +5931,7 @@ ${_FAMILY_CONTROL_CSS}
   _renderSmall() {
     if (!this._isSmall()) return;
     const root = this._cardSurface, summary = this._smallSummary();
-    const html = TV_CARD_LAYOUT.renderSummary(this._layout, summary, _esc);
+    const html = TV_CARD_LAYOUT.renderSummary(this._layout, summary, _esc).replace(/(aria-label="([^"]*)")/, '$1 title="$2"');
     if (html === this._smallHtml && root.querySelector('[data-hat-open]')) return;
     // Which text elements exist decides the shape; an empty field has no element.
     const shape = TV_CARD_LAYOUT.renderSummary(this._layout, { ...summary, name: summary.name && '\u0001', value: summary.value && '\u0002', secondary: summary.secondary && '\u0003' }, _esc)
@@ -5947,13 +5947,21 @@ ${_FAMILY_CONTROL_CSS}
       const state = next.content.querySelector('.hat-l')?.getAttribute('data-state');
       if (state && current.getAttribute('data-state') !== state) current.setAttribute('data-state', state);
       const from = next.content.querySelector('[data-hat-open]'), to = current.querySelector('[data-hat-open]');
-      for (const attribute of ['aria-label', 'data-hat-name']) if (from && to && to.getAttribute(attribute) !== from.getAttribute(attribute)) to.setAttribute(attribute, from.getAttribute(attribute));
+      for (const attribute of ['aria-label', 'data-hat-name', 'title']) if (from && to && to.getAttribute(attribute) !== from.getAttribute(attribute)) to.setAttribute(attribute, from.getAttribute(attribute));
       this._smallHtml = html;
       return;
     }
     const focused = !!this.shadowRoot.activeElement?.hasAttribute?.('data-hat-open');
     this._unbindSmall?.();
-    root.innerHTML = `<style>${TV_CARD_LAYOUT.layoutCss}</style>${html}`;
+    root.innerHTML = `<style>${TV_CARD_LAYOUT.layoutCss}
+@container (max-width:239px) {
+  .hat-l[data-variant=button] .hat-l-icon,.hat-l[data-variant=tile] .hat-l-icon { inline-size:24px;block-size:24px;--mdc-icon-size:18px }
+  .hat-l[data-variant=button] .hat-l-text,.hat-l[data-variant=tile] .hat-l-text { padding-inline-end:0 }
+  .hat-l[data-variant=button] .hat-l-name,.hat-l[data-variant=tile] .hat-l-name { font-size:12px }
+  .hat-l[data-variant=button] .hat-l-line,.hat-l[data-variant=tile] .hat-l-line { font-size:10.5px }
+}
+@container (max-width:360px) { .hat-l[data-variant=compact] .hat-l-name { font-size:12px } }
+</style>${html}`;
     this._smallHtml = html;
     this._smallShape = shape;
     const target = root.querySelector('[data-hat-open]');
@@ -5978,7 +5986,7 @@ ${_FAMILY_CONTROL_CSS}
 if (!customElements.get('ha-trace-viewer')) {
   customElements.define('ha-trace-viewer', HATraceViewer);
   console.info(
-    '%c  HA-TRACE-VIEWER  %c v5.4.0 ',
+    '%c  HA-TRACE-VIEWER  %c v5.4.1 ',
     'background: #1976d2; color: #fff; font-weight: bold; padding: 2px 6px; border-radius: 4px 0 0 4px;',
     'background: #e3f2fd; color: #1976d2; font-weight: bold; padding: 2px 6px; border-radius: 0 4px 4px 0;'
   );
