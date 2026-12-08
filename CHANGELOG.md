@@ -1,3 +1,7 @@
+## 5.4.2 (2026-12-08)
+
+- Reset in-memory trace cache when the Home Assistant session or permissions change.
+
 ## 5.4.1 (2026-12-08)
 
 - Improve text fit on narrow button, tile and compact cards while preserving readable text sizes; make the full summary available through the hover tooltip and accessible label.

@@ -1,4 +1,4 @@
-/* HA Tools split — ha-trace-viewer v5.4.1 (2026-12-08) — single-tool standalone repo */
+/* HA Tools split — ha-trace-viewer v5.4.2 (2026-12-08) — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -3087,6 +3087,7 @@ class HATraceViewer extends HTMLElement {
     const sourceChanged = !firstLoad && (this._hass?.connection !== hass?.connection
       || this._comparisonConnectionState !== hass?.connection?.connected);
     if (firstLoad || roleChanged || sourceChanged) {
+      this._resetSessionCache();
       this._invalidateComparison(true);
       this._accessEpoch++; this._traceLoadToken = null; this._detailLoadToken = null; this._liveDirty = false;
       this._loadingSelected = false; this._traceListError = null; this.traceDetail = null;
@@ -3144,6 +3145,12 @@ class HATraceViewer extends HTMLElement {
       } else if (hass && hass.themes) { _d = !!hass.themes.darkMode; }
       this.classList.toggle('bento-dark', _d);
     } catch (e) {}
+  }
+
+  _resetSessionCache() {
+    this._storedTraces = {};
+    this._storedDetails = {};
+    this._adminStorageLoaded = false;
   }
 
   _isAdminSession(epoch) { return epoch === this._accessEpoch && !!this._hass?.user?.is_admin; }
@@ -5777,6 +5784,11 @@ ${_FAMILY_CONTROL_CSS}
       && moved.connection === this._hass?.connection && moved.userId === this._hass?.user?.id
       && this._hass?.user?.is_admin && this._hass?.connection?.connected !== false && navigator.onLine !== false;
     if (sameSession) {
+      if (this._hass?.user?.is_admin && !this._adminStorageLoaded) {
+        this._storedTraces = this._loadStoredTraces();
+        this._storedDetails = this._loadStoredDetails();
+        this._adminStorageLoaded = true;
+      }
       this._comparisonRuns = moved.runs;
       this._comparisonView = moved.view;
       this._comparisonPage = moved.page;
@@ -5820,6 +5832,7 @@ ${_FAMILY_CONTROL_CSS}
     this._invalidateComparison(true);
     if (!move) this._disconnectComparisonLifecycle();
     this._accessEpoch++; this._traceLoadToken = null; this._detailLoadToken = null; this._liveDirty = false;
+    this._resetSessionCache();
     this._cancelLiveRefreshTimers();
     _disconnectFamilyNavigation(this);this._familyNavWidth=null;
     // Canceled requests cannot finish their loading state after reconnection.
@@ -5991,7 +6004,7 @@ ${_FAMILY_CONTROL_CSS}
 if (!customElements.get('ha-trace-viewer')) {
   customElements.define('ha-trace-viewer', HATraceViewer);
   console.info(
-    '%c  HA-TRACE-VIEWER  %c v5.4.1 ',
+    '%c  HA-TRACE-VIEWER  %c v5.4.2 ',
     'background: #1976d2; color: #fff; font-weight: bold; padding: 2px 6px; border-radius: 4px 0 0 4px;',
     'background: #e3f2fd; color: #1976d2; font-weight: bold; padding: 2px 6px; border-radius: 0 4px 4px 0;'
   );

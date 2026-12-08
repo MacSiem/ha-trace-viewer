@@ -2,7 +2,7 @@
   "version": "5.4.0",
   "synthetic": true,
   "runtime_source_commit": "53bd2e0",
-  "runtime_note": "Captured JavaScript differs from the 5.4.0 release only by the version comment on line 1.",
+  "runtime_note": "Captured JavaScript differs from the 5.4.0 release only by the version comment on line 1. Exception: dark 390 capture uses public 5.4.1 exact 44132a7 with Sections synthetic fixture.",
   "capture_date": "2026-12-07",
   "browser": "Chrome via Playwright; device scale factor 2 at 390 px, 1 at 1280 px",
   "surface": "Isolated test Home Assistant 2026.12.0 container; dashboard and resource removed after capture",
@@ -22,14 +22,17 @@
     },
     {
       "file": "card-sizes-5.4-dark-390.png",
-      "bytes": 14806,
-      "sha256": "a0f89554df97358fd97c4ae714a34ba41b84341b9ad119f2f2d010c10ee29aec",
-      "width": 780,
-      "height": 620,
+      "bytes": 17226,
+      "sha256": "f66c16209c66e87e81d1fe1c7f79d2ab61085f8eb1243c75700c14f3a9c558d2",
+      "width": 390,
+      "height": 850,
       "format": "PNG",
       "theme": "dark",
       "viewport_width": 390,
-      "subject": "Button, tile and compact sizes"
+      "subject": "Synthetic Sections button, tile and compact sizes",
+      "runtime_source_commit": "44132a78c8958b900b0a43bf8ce2b04e3d5254e7",
+      "version": "5.4.1",
+      "capture_date": "2026-12-08"
     },
     {
       "file": "card-steps-5.4-light-1280.png",
