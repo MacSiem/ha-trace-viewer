@@ -1,6 +1,6 @@
 ## 5.4.1 (2026-12-08)
 
-- Improve text fit on narrow button and tile cards; make the full summary available through the hover tooltip and accessible label.
+- Improve text fit on narrow button, tile and compact cards while preserving readable text sizes; make the full summary available through the hover tooltip and accessible label.
 
 ## 5.4.0 (2026-12-07)
 

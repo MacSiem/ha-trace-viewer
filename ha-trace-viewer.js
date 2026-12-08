@@ -5954,13 +5954,18 @@ ${_FAMILY_CONTROL_CSS}
     const focused = !!this.shadowRoot.activeElement?.hasAttribute?.('data-hat-open');
     this._unbindSmall?.();
     root.innerHTML = `<style>${TV_CARD_LAYOUT.layoutCss}
+.hat-l[data-variant=button] .hat-l-name,.hat-l[data-variant=tile] .hat-l-name { font-size:14px }
 @container (max-width:239px) {
-  .hat-l[data-variant=button] .hat-l-icon,.hat-l[data-variant=tile] .hat-l-icon { inline-size:24px;block-size:24px;--mdc-icon-size:18px }
+  .hat-l[data-variant=button],.hat-l[data-variant=tile] { padding-inline:2px }
+  .hat-l[data-variant=button] .hat-l-main,.hat-l[data-variant=tile] .hat-l-main { gap:0 }
+  .hat-l[data-variant=button] .hat-l-icon,.hat-l[data-variant=tile] .hat-l-icon { inline-size:16px;block-size:16px;--mdc-icon-size:16px }
   .hat-l[data-variant=button] .hat-l-text,.hat-l[data-variant=tile] .hat-l-text { padding-inline-end:0 }
-  .hat-l[data-variant=button] .hat-l-name,.hat-l[data-variant=tile] .hat-l-name { font-size:12px }
-  .hat-l[data-variant=button] .hat-l-line,.hat-l[data-variant=tile] .hat-l-line { font-size:10.5px }
 }
-@container (max-width:360px) { .hat-l[data-variant=compact] .hat-l-name { font-size:12px } }
+@container (max-width:360px) {
+  .hat-l[data-variant=compact] .hat-l-text { grid-template-columns:minmax(0,1fr); align-items:start }
+  .hat-l[data-variant=compact] .hat-l-line { text-align:start; font-size:12px; line-height:16px }
+}
+
 </style>${html}`;
     this._smallHtml = html;
     this._smallShape = shape;
