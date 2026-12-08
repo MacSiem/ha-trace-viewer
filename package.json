@@ -1,6 +1,6 @@
 {
   "name": "ha-trace-viewer-smoke-tests",
-  "version": "0.0.0-private",
+  "version": "5.4.1",
   "private": true,
   "scripts": {
     "test:smoke": "node .github/smoke.cjs",
